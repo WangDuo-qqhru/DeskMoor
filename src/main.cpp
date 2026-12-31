@@ -1,5 +1,6 @@
 #include "core/AutostartManager.h"
 #include "core/ConfigStore.h"
+#include "core/DesktopChangeWatcher.h"
 #include "core/DesktopService.h"
 #include "core/DisplayMonitor.h"
 #include "core/HotkeyManager.h"
@@ -121,12 +122,13 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
 
     desklock::DesktopService service(store);
     desklock::DisplayMonitor displayMonitor(settings.debounceMs);
+    desklock::DesktopChangeWatcher desktopWatcher(settings.autoSaveDebounceSec, true);
     desklock::HotkeyManager hotkeyManager;
 
     QStringList hkWarnings;
     hotkeyManager.applyBindings(settings.hotkeys, hkWarnings);
 
-    desklock::ui::MainWindow mainWindow(store, service, displayMonitor, hotkeyManager);
+    desklock::ui::MainWindow mainWindow(store, service, displayMonitor, desktopWatcher, hotkeyManager);
     desklock::ui::TrayController tray;
     tray.setAutoRestoreChecked(settings.autoRestoreOnDisplayChange);
     tray.setAutostartChecked(desklock::AutostartManager::isEnabled());

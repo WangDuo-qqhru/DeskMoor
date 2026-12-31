@@ -62,6 +62,8 @@ private:
     bool m_savedAutostart = false;
 
     QCheckBox* m_chkAutoRestore = nullptr;
+    QCheckBox* m_chkAutoSaveNewDisplay = nullptr;
+    QCheckBox* m_chkAutoSaveDesktopChange = nullptr;
     QComboBox* m_cmbDebounce = nullptr;
     QComboBox* m_cmbNewIcon = nullptr;
     QCheckBox* m_chkCloseToTray = nullptr;

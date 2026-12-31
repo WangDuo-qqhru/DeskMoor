@@ -5,8 +5,33 @@
 #include "LayoutPlacement.h"
 
 #include <QDateTime>
+#include <QtMath>
 
 namespace desklock {
+
+bool DesktopService::hasSignificantLayoutDiff(const QVector<DesktopIconItem>& saved,
+                                              const QVector<DesktopIconItem>& current,
+                                              int tolerancePx) {
+    if (saved.size() != current.size()) {
+        return true;
+    }
+    QHash<QString, QPoint> savedMap;
+    savedMap.reserve(saved.size());
+    for (const auto& ic : saved) {
+        savedMap.insert(ic.id, ic.pos);
+    }
+    for (const auto& cur : current) {
+        auto it = savedMap.constFind(cur.id);
+        if (it == savedMap.constEnd()) {
+            return true;
+        }
+        if (qAbs(cur.pos.x() - it.value().x()) > tolerancePx
+            || qAbs(cur.pos.y() - it.value().y()) > tolerancePx) {
+            return true;
+        }
+    }
+    return false;
+}
 
 DesktopService::DesktopService(ConfigStore& store,
                                std::shared_ptr<IDesktopBackend> primaryBackend,
@@ -77,6 +102,62 @@ bool DesktopService::saveCurrentLayout(const DisplayTopology& topology,
     }
     outSaved = profile;
     return true;
+}
+
+AutoSaveOutcome DesktopService::tryAutoSaveIfChanged(const DisplayTopology& topology,
+                                                     bool allowNewProfile,
+                                                     bool allowUpdateExisting,
+                                                     LayoutProfile& outSaved,
+                                                     QString& outError) {
+    if (!topology.isValid()) {
+        outError = QStringLiteral("当前显示器拓扑无效");
+        return AutoSaveOutcome::Failed;
+    }
+
+    bool autoArrange = false;
+    QString aaErr;
+    if (isAutoArrangeEnabled(autoArrange, aaErr) && autoArrange) {
+        return AutoSaveOutcome::BlockedByAutoArrange;
+    }
+
+    QVector<DesktopIconItem> currentIcons;
+    QString backendName;
+    if (!listCurrentIcons(currentIcons, backendName, outError)) {
+        return AutoSaveOutcome::Failed;
+    }
+
+    const auto existing = m_store.profileByFingerprint(topology.fingerprint);
+    if (!existing.has_value()) {
+        if (!allowNewProfile) {
+            return AutoSaveOutcome::NotNeeded;
+        }
+    } else {
+        if (!allowUpdateExisting) {
+            return AutoSaveOutcome::NotNeeded;
+        }
+        if (!hasSignificantLayoutDiff(existing->icons, currentIcons, 2)) {
+            return AutoSaveOutcome::NotNeeded;
+        }
+    }
+
+    LayoutProfile profile;
+    profile.fingerprint = topology.fingerprint;
+    profile.alias = (existing.has_value() && !existing->alias.isEmpty())
+        ? existing->alias
+        : topology.readableLabel;
+    profile.readableLabel = topology.readableLabel;
+    profile.savedAtIso = QDateTime::currentDateTime().toString(Qt::ISODate);
+    profile.primaryWidth = topology.primaryWidth;
+    profile.primaryHeight = topology.primaryHeight;
+    profile.primaryDpi = topology.primaryDpi;
+    profile.workRect = topology.primaryWorkRect;
+    profile.icons = currentIcons;
+
+    if (!m_store.upsertProfile(profile, outError)) {
+        return AutoSaveOutcome::Failed;
+    }
+    outSaved = profile;
+    return existing.has_value() ? AutoSaveOutcome::UpdatedExisting : AutoSaveOutcome::SavedNewProfile;
 }
 
 RestoreResult DesktopService::restoreLayout(const QString& fingerprint,

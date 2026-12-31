@@ -72,10 +72,10 @@ OnboardingDialog::OnboardingDialog(const desklock::HotkeyBindings& hotkeys, QWid
         QStringLiteral("建议：先在当前显示器环境下排好桌面文件夹，点击一次「保存当前布局」；切换屏幕后再排好保存一次即可。")));
 
     m_stack->addWidget(makeStepPage(
-        QStringLiteral("第 2 步 / 共 3 步 · 切屏防抖只读恢复"),
-        QStringLiteral("只恢复、不覆盖，新增文件自动找空位"),
-        QStringLiteral("插拔显示器或合盖切换时，DeskLock 会在 1.5 秒防抖后自动套用对应布局。"
-                       "恢复过程只读不写，绝不会把 Windows 挤乱的坐标反向覆盖到你的配置里；每次恢复前还会保留内存快照，可一键撤销。"),
+        QStringLiteral("第 2 步 / 共 3 步 · 智能防误存与自动归位"),
+        QStringLiteral("新屏首次自动建档，稳定期变动自动跟随"),
+        QStringLiteral("首次切到未记录的新分辨率时，DeskLock 会先自动保存初始布局并右下角提示；"
+                       "稳定使用期间增删或整理图标，会在数秒后自动更新当前屏幕的布局；切屏瞬间自动开启防误存保护窗，绝不覆盖完美布局。"),
         QStringLiteral("提示：如果系统开启了「自动排列图标」，主界面顶部会出现提醒，点击即可一键关闭。")));
 
     m_stack->addWidget(makeStepPage(

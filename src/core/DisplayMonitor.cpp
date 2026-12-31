@@ -131,10 +131,12 @@ bool DisplayMonitor::nativeEventFilter(const QByteArray& eventType, void* messag
     case WM_DISPLAYCHANGE:
     case WM_DPICHANGED:
     case WM_DEVICECHANGE:
+        emit displayChangeStarted();
         m_debounceTimer.start(m_debounceMs);
         break;
     case WM_SETTINGCHANGE:
         if (msg->wParam == SPI_SETWORKAREA || msg->wParam == 0) {
+            emit displayChangeStarted();
             m_debounceTimer.start(m_debounceMs);
         }
         break;

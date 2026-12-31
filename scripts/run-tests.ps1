@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $BuildDir = Join-Path $RepoRoot 'build'
@@ -32,4 +32,12 @@ if (Test-Path $distExe) {
         throw "DeskLock.exe --version unexpected output: '$verOut' (exit $LASTEXITCODE)"
     }
     Write-Host "CLI Output: $verOut"
+
+    Write-Host '==> Verifying PE VersionInfo FileDescription encoding...'
+    $fileDesc = (Get-Item $distExe).VersionInfo.FileDescription
+    $expectedDesc = 'DeskLock 桌面布局守护'
+    if ($fileDesc -ne $expectedDesc) {
+        throw "PE FileDescription mismatch/garbled: '$fileDesc' (expected '$expectedDesc')"
+    }
+    Write-Host "PE FileDescription: $fileDesc"
 }

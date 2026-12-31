@@ -3,6 +3,7 @@
 #include "LayoutMinimapWidget.h"
 #include "ToastOverlay.h"
 #include "core/ConfigStore.h"
+#include "core/DesktopChangeWatcher.h"
 #include "core/DesktopService.h"
 #include "core/DisplayMonitor.h"
 #include "core/HotkeyManager.h"
@@ -25,6 +26,7 @@ public:
     MainWindow(desklock::ConfigStore& store,
                desklock::DesktopService& service,
                desklock::DisplayMonitor& monitor,
+               desklock::DesktopChangeWatcher& watcher,
                desklock::HotkeyManager& hotkeys,
                QWidget* parent = nullptr);
 
@@ -49,8 +51,11 @@ protected:
     void resizeEvent(QResizeEvent* event) override;
 
 private slots:
+    void onDisplayChangeStarted();
     void onTopologyChanged(const desklock::DisplayTopology& topo);
     void onTopologySettled(const desklock::DisplayTopology& topo);
+    void onDesktopChangeSettled();
+    void onStartupAutoSaveCheck();
     void onProfileSelectionChanged();
     void onRenameSelectedProfile();
     void onDeleteSelectedProfile();
@@ -70,6 +75,7 @@ private:
     desklock::ConfigStore& m_store;
     desklock::DesktopService& m_service;
     desklock::DisplayMonitor& m_monitor;
+    desklock::DesktopChangeWatcher& m_watcher;
     desklock::HotkeyManager& m_hotkeys;
 
     bool m_quitting = false;

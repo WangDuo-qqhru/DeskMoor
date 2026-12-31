@@ -17,6 +17,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Svg Test)
 
 if(MSVC)
     add_compile_options(/utf-8 /Zc:__cplusplus /permissive- /W3)
+    set(CMAKE_RC_FLAGS "${CMAKE_RC_FLAGS} /c65001")
 endif()
 
 add_compile_definitions(
@@ -31,6 +32,8 @@ set(CORE_SOURCES
     src/core/Models.h
     src/core/DisplayMonitor.h
     src/core/DisplayMonitor.cpp
+    src/core/DesktopChangeWatcher.h
+    src/core/DesktopChangeWatcher.cpp
     src/core/DesktopBackend.h
     src/core/DesktopComBackend.h
     src/core/DesktopComBackend.cpp

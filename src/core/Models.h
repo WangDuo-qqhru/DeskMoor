@@ -78,6 +78,9 @@ struct HotkeyBindings {
 
 struct AppSettings {
     bool autoRestoreOnDisplayChange = true;
+    bool autoSaveOnNewDisplay = true;
+    bool autoSaveOnDesktopChange = true;
+    int autoSaveDebounceSec = 6;
     int debounceMs = 1500;
     NewIconPolicy newIconPolicy = NewIconPolicy::AvoidOverlap;
     bool closeToTray = true;
@@ -87,6 +90,9 @@ struct AppSettings {
 
     bool operator==(const AppSettings& other) const {
         return autoRestoreOnDisplayChange == other.autoRestoreOnDisplayChange
+            && autoSaveOnNewDisplay == other.autoSaveOnNewDisplay
+            && autoSaveOnDesktopChange == other.autoSaveOnDesktopChange
+            && autoSaveDebounceSec == other.autoSaveDebounceSec
             && debounceMs == other.debounceMs
             && newIconPolicy == other.newIconPolicy
             && closeToTray == other.closeToTray

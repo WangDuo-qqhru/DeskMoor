@@ -86,6 +86,9 @@ LayoutProfile jsonToProfile(const QJsonObject& obj) {
 QJsonObject settingsToJson(const AppSettings& s) {
     return QJsonObject{
         {QStringLiteral("autoRestoreOnDisplayChange"), s.autoRestoreOnDisplayChange},
+        {QStringLiteral("autoSaveOnNewDisplay"), s.autoSaveOnNewDisplay},
+        {QStringLiteral("autoSaveOnDesktopChange"), s.autoSaveOnDesktopChange},
+        {QStringLiteral("autoSaveDebounceSec"), s.autoSaveDebounceSec},
         {QStringLiteral("debounceMs"), s.debounceMs},
         {QStringLiteral("newIconPolicy"), static_cast<int>(s.newIconPolicy)},
         {QStringLiteral("closeToTray"), s.closeToTray},
@@ -103,6 +106,15 @@ AppSettings jsonToSettings(const QJsonObject& obj) {
     AppSettings s;
     if (obj.contains(QStringLiteral("autoRestoreOnDisplayChange"))) {
         s.autoRestoreOnDisplayChange = obj.value(QStringLiteral("autoRestoreOnDisplayChange")).toBool(true);
+    }
+    if (obj.contains(QStringLiteral("autoSaveOnNewDisplay"))) {
+        s.autoSaveOnNewDisplay = obj.value(QStringLiteral("autoSaveOnNewDisplay")).toBool(true);
+    }
+    if (obj.contains(QStringLiteral("autoSaveOnDesktopChange"))) {
+        s.autoSaveOnDesktopChange = obj.value(QStringLiteral("autoSaveOnDesktopChange")).toBool(true);
+    }
+    if (obj.contains(QStringLiteral("autoSaveDebounceSec"))) {
+        s.autoSaveDebounceSec = qBound(2, obj.value(QStringLiteral("autoSaveDebounceSec")).toInt(6), 30);
     }
     if (obj.contains(QStringLiteral("debounceMs"))) {
         s.debounceMs = qBound(200, obj.value(QStringLiteral("debounceMs")).toInt(1500), 10000);

@@ -1,5 +1,6 @@
 #include "core/ConfigStore.h"
 #include "core/DesktopBackend.h"
+#include "core/DesktopChangeWatcher.h"
 #include "core/DesktopService.h"
 #include "core/DisplayMonitor.h"
 #include "core/HotkeyManager.h"
@@ -143,6 +144,9 @@ private slots:
             ConfigStore store(cfgPath);
             AppSettings s = store.settings();
             s.debounceMs = 2500;
+            s.autoSaveOnNewDisplay = false;
+            s.autoSaveOnDesktopChange = true;
+            s.autoSaveDebounceSec = 10;
             s.onboardingCompleted = true;
             s.hotkeys.saveLayout = QStringLiteral("Ctrl+Shift+S");
             QVERIFY(store.updateSettings(s, err));
@@ -161,6 +165,9 @@ private slots:
 
         ConfigStore reloaded(cfgPath);
         QCOMPARE(reloaded.settings().debounceMs, 2500);
+        QCOMPARE(reloaded.settings().autoSaveOnNewDisplay, false);
+        QCOMPARE(reloaded.settings().autoSaveOnDesktopChange, true);
+        QCOMPARE(reloaded.settings().autoSaveDebounceSec, 10);
         QCOMPARE(reloaded.settings().onboardingCompleted, true);
         QCOMPARE(reloaded.settings().hotkeys.saveLayout, QStringLiteral("Ctrl+Shift+S"));
         QCOMPARE(reloaded.profiles().size(), 1);
@@ -240,6 +247,52 @@ private slots:
         QCOMPARE(conflicts.size(), 1);
     }
 
+    void testLayoutDiffToleranceAndAutoSaveOutcomes() {
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_autosave_XXXXXX"));
+        QVERIFY(dir.isValid());
+        ConfigStore store(dir.filePath(QStringLiteral("autosave.json")));
+
+        auto mock = std::make_shared<MockDesktopBackend>();
+        mock->icons = {
+            {QStringLiteral("a"), QStringLiteral("FolderA"), true, QPoint(40, 40)},
+            {QStringLiteral("b"), QStringLiteral("FileB"), false, QPoint(40, 140)}
+        };
+        DesktopService svc(store, mock, nullptr);
+
+        MonitorSnapshot mon;
+        mon.monitorRect = QRect(0, 0, 2560, 1440);
+        mon.workRect = QRect(0, 0, 2560, 1392);
+        mon.dpi = 96;
+        mon.primary = true;
+        const DisplayTopology topo = buildDisplayTopology({mon});
+
+        // 1. 开启自动排列时拒绝自动保存
+        mock->autoArrange = true;
+        LayoutProfile saved;
+        QString err;
+        QCOMPARE(svc.tryAutoSaveIfChanged(topo, true, true, saved, err), AutoSaveOutcome::BlockedByAutoArrange);
+
+        // 2. 新分辨率首次自动保存
+        mock->autoArrange = false;
+        QCOMPARE(svc.tryAutoSaveIfChanged(topo, true, false, saved, err), AutoSaveOutcome::SavedNewProfile);
+        QCOMPARE(saved.icons.size(), 2);
+
+        // 3. ±2px 微小抖动不触发重复保存
+        mock->icons[0].pos = QPoint(42, 41);
+        QCOMPARE(svc.tryAutoSaveIfChanged(topo, false, true, saved, err), AutoSaveOutcome::NotNeeded);
+
+        // 4. 明显移动或新增图标触发自动更新
+        mock->icons[0].pos = QPoint(220, 220);
+        QCOMPARE(svc.tryAutoSaveIfChanged(topo, false, true, saved, err), AutoSaveOutcome::UpdatedExisting);
+        QCOMPARE(store.profileByFingerprint(topo.fingerprint)->icons[0].pos, QPoint(220, 220));
+
+        // 5. 切屏保护窗逻辑验证
+        DesktopChangeWatcher watcher(6, false);
+        QVERIFY(!watcher.isGuarded());
+        watcher.pauseForGuard(3000);
+        QVERIFY(watcher.isGuarded());
+    }
+
     void testOffscreenUiSmoke() {
         QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_ui_XXXXXX"));
         QVERIFY(dir.isValid());
@@ -248,11 +301,12 @@ private slots:
         mock->icons = {{QStringLiteral("a"), QStringLiteral("FolderA"), true, QPoint(40, 40)}};
         DesktopService svc(store, mock, nullptr);
         DisplayMonitor monitor(1500);
+        DesktopChangeWatcher watcher(6, false);
         HotkeyManager hotkeys;
 
         desklock::ui::applyGlobalLightStyle(*qApp);
 
-        desklock::ui::MainWindow win(store, svc, monitor, hotkeys);
+        desklock::ui::MainWindow win(store, svc, monitor, watcher, hotkeys);
         win.resize(980, 640);
         QVERIFY(!win.grab().isNull());
 

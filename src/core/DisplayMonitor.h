@@ -26,6 +26,7 @@ public:
     bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr* result) override;
 
 signals:
+    void displayChangeStarted();
     void topologyChanged(const desklock::DisplayTopology& topology);
     void topologySettled(const desklock::DisplayTopology& topology);
 

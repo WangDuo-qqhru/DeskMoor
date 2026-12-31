@@ -5,6 +5,16 @@ All notable changes to **DeskLock** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-31
+
+### Added
+- **新分辨率首次自动保存**：切换到尚未记录的新屏幕分辨率/缩放配置时，自动保存该屏幕的初始桌面布局并弹出右下角系统提示。
+- **稳定使用期变动自动更新**：新增事件驱动 `DesktopChangeWatcher`（桌面目录变更 + 轻量进程外拖拽完成 WinEvent），在稳定使用期间整理或增删桌面图标后防抖自动更新当前屏幕布局并提示；同时集成切屏防误存保护窗（切屏/恢复期间自动挂起），绝不因 Windows 临时挤压而覆盖已有配置。
+- **设置项扩展**：设置中心新增「切换到未记录的新分辨率时自动保存初始布局」与「稳定使用期间桌面图标变动时自动更新当前布局」开关。
+
+### Fixed
+- **修复右下角系统通知顶栏中文乱码**：为 `version.rc` 添加 `#pragma code_page(65001)` 与 `/c65001` 编译参数，将 PE `FileDescription` 规范为 `DeskLock 桌面布局守护`。
+
 ## [1.0.0] - 2026-12-31
 
 ### Added

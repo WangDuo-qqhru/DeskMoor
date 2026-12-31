@@ -112,7 +112,7 @@ SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
     , m_savedSettings(currentSettings)
     , m_savedAutostart(currentAutostart) {
     setWindowTitle(QStringLiteral("DeskLock 设置与快捷键"));
-    setMinimumSize(600, 560);
+    setMinimumSize(600, 620);
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
 
     auto* root = new QVBoxLayout(this);
@@ -130,9 +130,17 @@ SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
     genTitle->setObjectName(QStringLiteral("SectionTitle"));
     genLay->addWidget(genTitle);
 
-    m_chkAutoRestore = new QCheckBox(QStringLiteral("显示器分辨率 / 缩放切换时自动恢复对应布局（只读恢复，不覆盖配置）"), genCard);
+    m_chkAutoRestore = new QCheckBox(QStringLiteral("切换到已记录的屏幕分辨率时，自动恢复对应布局（不覆盖旧配置）"), genCard);
     m_chkAutoRestore->setChecked(m_savedSettings.autoRestoreOnDisplayChange);
     genLay->addWidget(m_chkAutoRestore);
+
+    m_chkAutoSaveNewDisplay = new QCheckBox(QStringLiteral("切换到未记录的新分辨率时，自动保存初始布局并右下角提示"), genCard);
+    m_chkAutoSaveNewDisplay->setChecked(m_savedSettings.autoSaveOnNewDisplay);
+    genLay->addWidget(m_chkAutoSaveNewDisplay);
+
+    m_chkAutoSaveDesktopChange = new QCheckBox(QStringLiteral("稳定使用期间桌面图标变动时，自动更新当前布局并提示"), genCard);
+    m_chkAutoSaveDesktopChange->setChecked(m_savedSettings.autoSaveOnDesktopChange);
+    genLay->addWidget(m_chkAutoSaveDesktopChange);
 
     auto* rowDebounce = new QHBoxLayout();
     rowDebounce->addWidget(new QLabel(QStringLiteral("切屏防抖延迟："), genCard));
@@ -251,6 +259,8 @@ SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
     connect(resetAllBtn, &QPushButton::clicked, this, &SettingsDialog::onResetAllDefaults);
 
     connect(m_chkAutoRestore, &QCheckBox::toggled, this, &SettingsDialog::evaluateDirtyState);
+    connect(m_chkAutoSaveNewDisplay, &QCheckBox::toggled, this, &SettingsDialog::evaluateDirtyState);
+    connect(m_chkAutoSaveDesktopChange, &QCheckBox::toggled, this, &SettingsDialog::evaluateDirtyState);
     connect(m_cmbDebounce, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &SettingsDialog::evaluateDirtyState);
     connect(m_cmbNewIcon, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &SettingsDialog::evaluateDirtyState);
     connect(m_chkCloseToTray, &QCheckBox::toggled, this, &SettingsDialog::evaluateDirtyState);
@@ -268,6 +278,8 @@ SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
 desklock::AppSettings SettingsDialog::gatherDraftSettings() const {
     desklock::AppSettings s = m_savedSettings;
     s.autoRestoreOnDisplayChange = m_chkAutoRestore->isChecked();
+    s.autoSaveOnNewDisplay = m_chkAutoSaveNewDisplay->isChecked();
+    s.autoSaveOnDesktopChange = m_chkAutoSaveDesktopChange->isChecked();
     s.debounceMs = m_cmbDebounce->currentData().toInt();
     s.newIconPolicy = static_cast<desklock::NewIconPolicy>(m_cmbNewIcon->currentData().toInt());
     s.closeToTray = m_chkCloseToTray->isChecked();

@@ -1,3 +1,4 @@
+#pragma code_page(65001)
 #include <winver.h>
 
 #define IDI_APP_ICON 101
@@ -17,7 +18,7 @@ BEGIN
         BLOCK "080404b0"
         BEGIN
             VALUE "CompanyName", "DeskLock Contributors"
-            VALUE "FileDescription", "DeskLock 多分辨率桌面布局守护工具"
+            VALUE "FileDescription", "DeskLock 桌面布局守护"
             VALUE "FileVersion", "@DESKLOCK_VERSION@"
             VALUE "InternalName", "DeskLock"
             VALUE "LegalCopyright", "Copyright (C) 2026 DeskLock Contributors (MIT)"
