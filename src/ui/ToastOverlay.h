@@ -4,7 +4,7 @@
 #include <QTimer>
 #include <QWidget>
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 class ToastOverlay : public QWidget {
     Q_OBJECT
@@ -22,4 +22,4 @@ private:
     bool m_isWarning = false;
 };
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

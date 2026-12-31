@@ -13,7 +13,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 namespace {
 
@@ -110,14 +110,14 @@ void HotkeyRecorderEdit::keyPressEvent(QKeyEvent* event) {
     event->accept();
 }
 
-SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
+SettingsDialog::SettingsDialog(const deskmoor::AppSettings& currentSettings,
                                bool currentAutostart,
                                QWidget* parent)
     : QDialog(parent)
     , m_savedSettings(currentSettings)
     , m_savedAutostart(currentAutostart)
     , m_draftExportDir(currentSettings.exportDirectory.trimmed()) {
-    setWindowTitle(QStringLiteral("DeskLock 设置与快捷键"));
+    setWindowTitle(QStringLiteral("DeskMoor 设置与快捷键"));
     setMinimumSize(620, 670);
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
 
@@ -164,8 +164,8 @@ SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
     auto* rowPolicy = new QHBoxLayout();
     rowPolicy->addWidget(new QLabel(QStringLiteral("新增桌面文件处理："), genCard));
     m_cmbNewIcon = new QComboBox(genCard);
-    m_cmbNewIcon->addItem(QStringLiteral("自动避让空位（推荐，防止重叠）"), static_cast<int>(desklock::NewIconPolicy::AvoidOverlap));
-    m_cmbNewIcon->addItem(QStringLiteral("保留其当前位置"), static_cast<int>(desklock::NewIconPolicy::KeepCurrent));
+    m_cmbNewIcon->addItem(QStringLiteral("自动避让空位（推荐，防止重叠）"), static_cast<int>(deskmoor::NewIconPolicy::AvoidOverlap));
+    m_cmbNewIcon->addItem(QStringLiteral("保留其当前位置"), static_cast<int>(deskmoor::NewIconPolicy::KeepCurrent));
     const int pIdx = m_cmbNewIcon->findData(static_cast<int>(m_savedSettings.newIconPolicy));
     m_cmbNewIcon->setCurrentIndex(pIdx >= 0 ? pIdx : 0);
     rowPolicy->addWidget(m_cmbNewIcon);
@@ -190,7 +190,7 @@ SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
     m_exportDirEdit = new QLineEdit(genCard);
     m_exportDirEdit->setObjectName(QStringLiteral("ExportDirEdit"));
     m_exportDirEdit->setReadOnly(true);
-    m_exportDirEdit->setText(desklock::ConfigStore::resolveExportDirectory(m_savedSettings));
+    m_exportDirEdit->setText(deskmoor::ConfigStore::resolveExportDirectory(m_savedSettings));
     auto* btnBrowseDir = new QPushButton(QStringLiteral("更改..."), genCard);
     auto* btnOpenDir = new QPushButton(QStringLiteral("打开"), genCard);
     auto* btnResetDir = new QPushButton(QStringLiteral("默认"), genCard);
@@ -248,7 +248,7 @@ SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
         return row;
     };
 
-    const desklock::HotkeyBindings defaults;
+    const deskmoor::HotkeyBindings defaults;
     m_rowSave = makeHotkeyRow(QStringLiteral("保存当前屏幕布局"), m_savedSettings.hotkeys.saveLayout, defaults.saveLayout, m_hkSave);
     m_rowRestore = makeHotkeyRow(QStringLiteral("立即恢复当前布局"), m_savedSettings.hotkeys.restoreLayout, defaults.restoreLayout, m_hkRestore);
     m_rowToggle = makeHotkeyRow(QStringLiteral("显示 / 隐藏主界面"), m_savedSettings.hotkeys.toggleWindow, defaults.toggleWindow, m_hkToggle);
@@ -304,13 +304,13 @@ SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
     applyDwmLightRoundedWindow(this);
 }
 
-desklock::AppSettings SettingsDialog::gatherDraftSettings() const {
-    desklock::AppSettings s = m_savedSettings;
+deskmoor::AppSettings SettingsDialog::gatherDraftSettings() const {
+    deskmoor::AppSettings s = m_savedSettings;
     s.autoRestoreOnDisplayChange = m_chkAutoRestore->isChecked();
     s.autoSaveOnNewDisplay = m_chkAutoSaveNewDisplay->isChecked();
     s.autoSaveOnDesktopChange = m_chkAutoSaveDesktopChange->isChecked();
     s.debounceMs = m_cmbDebounce->currentData().toInt();
-    s.newIconPolicy = static_cast<desklock::NewIconPolicy>(m_cmbNewIcon->currentData().toInt());
+    s.newIconPolicy = static_cast<deskmoor::NewIconPolicy>(m_cmbNewIcon->currentData().toInt());
     s.closeToTray = m_chkCloseToTray->isChecked();
     s.showToastNotifications = m_chkToast->isChecked();
     s.exportDirectory = m_draftExportDir;
@@ -321,13 +321,13 @@ desklock::AppSettings SettingsDialog::gatherDraftSettings() const {
 }
 
 bool SettingsDialog::hasPendingChanges() const {
-    const desklock::AppSettings draft = gatherDraftSettings();
+    const deskmoor::AppSettings draft = gatherDraftSettings();
     return (draft != m_savedSettings) || (m_chkAutostart->isChecked() != m_savedAutostart);
 }
 
 void SettingsDialog::evaluateDirtyState() {
-    const desklock::AppSettings draft = gatherDraftSettings();
-    const QStringList conflicts = desklock::HotkeyManager::detectDuplicateConflicts(draft.hotkeys);
+    const deskmoor::AppSettings draft = gatherDraftSettings();
+    const QStringList conflicts = deskmoor::HotkeyManager::detectDuplicateConflicts(draft.hotkeys);
     if (!conflicts.isEmpty()) {
         m_conflictLabel->setText(conflicts.join(QLatin1Char('\n')));
         m_conflictLabel->show();
@@ -352,7 +352,7 @@ void SettingsDialog::onSearchTextChanged(const QString& text) {
 }
 
 void SettingsDialog::onResetAllDefaults() {
-    const desklock::HotkeyBindings defs;
+    const deskmoor::HotkeyBindings defs;
     m_hkSave->setHotkeyText(defs.saveLayout);
     m_hkRestore->setHotkeyText(defs.restoreLayout);
     m_hkToggle->setHotkeyText(defs.toggleWindow);
@@ -372,19 +372,19 @@ void SettingsDialog::onBrowseExportDir() {
 void SettingsDialog::onOpenExportDir() {
     const QString dirPath = m_exportDirEdit->text().trimmed();
     QString err;
-    if (desklock::ConfigStore::ensureExportDirectory(dirPath, err)) {
+    if (deskmoor::ConfigStore::ensureExportDirectory(dirPath, err)) {
         QDesktopServices::openUrl(QUrl::fromLocalFile(dirPath));
     }
 }
 
 void SettingsDialog::onResetExportDir() {
     m_draftExportDir.clear();
-    m_exportDirEdit->setText(desklock::ConfigStore::defaultExportDirectory());
+    m_exportDirEdit->setText(deskmoor::ConfigStore::defaultExportDirectory());
     evaluateDirtyState();
 }
 
 void SettingsDialog::onApplyClicked() {
-    const desklock::AppSettings draft = gatherDraftSettings();
+    const deskmoor::AppSettings draft = gatherDraftSettings();
     const bool autostart = m_chkAutostart->isChecked();
     m_savedSettings = draft;
     m_savedAutostart = autostart;
@@ -404,4 +404,4 @@ void SettingsDialog::keyPressEvent(QKeyEvent* event) {
     QDialog::keyPressEvent(event);
 }
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

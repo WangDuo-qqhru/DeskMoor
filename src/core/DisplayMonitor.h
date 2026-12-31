@@ -10,7 +10,7 @@
 
 class QScreen;
 
-namespace desklock {
+namespace deskmoor {
 
 DisplayTopology buildDisplayTopology(const QVector<MonitorSnapshot>& rawMonitors);
 DisplayMode detectCurrentDisplayMode();
@@ -38,8 +38,8 @@ public:
 signals:
     void displayChangeStarted();
     void displayTransitionCancelled();
-    void topologyChanged(const desklock::DisplayTopology& topology);
-    void topologySettled(const desklock::DisplayTopology& topology);
+    void topologyChanged(const deskmoor::DisplayTopology& topology);
+    void topologySettled(const deskmoor::DisplayTopology& topology);
     void sessionResumedOrUnlocked();
     void taskbarCreated();
 
@@ -59,4 +59,4 @@ private:
     UINT m_taskbarCreatedMsg = 0;
 };
 
-}  // namespace desklock
+}  // namespace deskmoor

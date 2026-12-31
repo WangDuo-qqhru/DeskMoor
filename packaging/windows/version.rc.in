@@ -2,11 +2,11 @@
 #include <winver.h>
 
 #define IDI_APP_ICON 101
-IDI_APP_ICON ICON "@DESKLOCK_ICON_PATH@"
+IDI_APP_ICON ICON "@DESKMOOR_ICON_PATH@"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION @DESKLOCK_VERSION_COMMA@,0
- PRODUCTVERSION @DESKLOCK_VERSION_COMMA@,0
+ FILEVERSION @DESKMOOR_VERSION_COMMA@,0
+ PRODUCTVERSION @DESKMOOR_VERSION_COMMA@,0
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS VOS_NT_WINDOWS32
@@ -17,14 +17,14 @@ BEGIN
     BEGIN
         BLOCK "080404b0"
         BEGIN
-            VALUE "CompanyName", "DeskLock Contributors"
-            VALUE "FileDescription", "DeskLock 桌面布局守护"
-            VALUE "FileVersion", "@DESKLOCK_VERSION@"
-            VALUE "InternalName", "DeskLock"
-            VALUE "LegalCopyright", "Copyright (C) 2026 DeskLock Contributors (MIT)"
-            VALUE "OriginalFilename", "DeskLock.exe"
-            VALUE "ProductName", "DeskLock"
-            VALUE "ProductVersion", "@DESKLOCK_VERSION@"
+            VALUE "CompanyName", "DeskMoor Contributors"
+            VALUE "FileDescription", "DeskMoor 桌面布局守护"
+            VALUE "FileVersion", "@DESKMOOR_VERSION@"
+            VALUE "InternalName", "DeskMoor"
+            VALUE "LegalCopyright", "Copyright (C) 2026 DeskMoor Contributors (MIT)"
+            VALUE "OriginalFilename", "DeskMoor.exe"
+            VALUE "ProductName", "DeskMoor"
+            VALUE "ProductVersion", "@DESKMOOR_VERSION@"
         END
     END
     BLOCK "VarFileInfo"

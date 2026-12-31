@@ -3,7 +3,7 @@
 #include <windows.h>
 #include <commctrl.h>
 
-namespace desklock {
+namespace deskmoor {
 
 namespace {
 
@@ -195,4 +195,4 @@ bool DesktopListViewBackend::setAutoArrangeEnabled(bool enabled, QString& outErr
     return true;
 }
 
-}  // namespace desklock
+}  // namespace deskmoor

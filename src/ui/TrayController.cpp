@@ -1,15 +1,15 @@
 #include "TrayController.h"
 #include "GlassStyle.h"
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 TrayController::TrayController(QObject* parent)
     : QObject(parent) {
-    m_tray = new QSystemTrayIcon(createDeskLockIcon(64), this);
-    m_tray->setToolTip(QStringLiteral("DeskLock — 多分辨率桌面布局守护"));
+    m_tray = new QSystemTrayIcon(createDeskMoorIcon(64), this);
+    m_tray->setToolTip(QStringLiteral("DeskMoor — 多分辨率桌面布局守护"));
 
     m_menu = new QMenu();
-    auto* actShow = m_menu->addAction(QStringLiteral("打开 DeskLock 主界面"));
+    auto* actShow = m_menu->addAction(QStringLiteral("打开 DeskMoor 主界面"));
     m_menu->addSeparator();
     auto* actSave = m_menu->addAction(QStringLiteral("保存当前屏幕布局"));
     auto* actRestore = m_menu->addAction(QStringLiteral("立即恢复当前布局"));
@@ -19,7 +19,7 @@ TrayController::TrayController(QObject* parent)
     m_actAutostart = m_menu->addAction(QStringLiteral("开机自动启动"));
     m_actAutostart->setCheckable(true);
     m_menu->addSeparator();
-    auto* actQuit = m_menu->addAction(QStringLiteral("退出 DeskLock"));
+    auto* actQuit = m_menu->addAction(QStringLiteral("退出 DeskMoor"));
 
     connect(actShow, &QAction::triggered, this, &TrayController::showWindowRequested);
     connect(actSave, &QAction::triggered, this, &TrayController::saveLayoutRequested);
@@ -66,4 +66,4 @@ void TrayController::hideIcon() {
     }
 }
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

@@ -6,7 +6,7 @@
 #include <QPainterPath>
 #include <QToolTip>
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 LayoutMinimapWidget::LayoutMinimapWidget(QWidget* parent)
     : QWidget(parent) {
@@ -14,7 +14,7 @@ LayoutMinimapWidget::LayoutMinimapWidget(QWidget* parent)
     setMinimumSize(360, 220);
 }
 
-void LayoutMinimapWidget::setProfile(const std::optional<desklock::LayoutProfile>& profile, bool isLiveMatch) {
+void LayoutMinimapWidget::setProfile(const std::optional<deskmoor::LayoutProfile>& profile, bool isLiveMatch) {
     m_profile = profile;
     m_isLiveMatch = isLiveMatch;
     m_hoverIndex = -1;
@@ -22,11 +22,11 @@ void LayoutMinimapWidget::setProfile(const std::optional<desklock::LayoutProfile
     update();
 }
 
-void LayoutMinimapWidget::setLivePreviewIcons(const QVector<desklock::DesktopIconItem>& icons,
+void LayoutMinimapWidget::setLivePreviewIcons(const QVector<deskmoor::DesktopIconItem>& icons,
                                               const QRect& workRect,
                                               int width,
                                               int height) {
-    desklock::LayoutProfile tmp;
+    deskmoor::LayoutProfile tmp;
     tmp.fingerprint = QStringLiteral("LIVE");
     tmp.primaryWidth = width;
     tmp.primaryHeight = height;
@@ -274,4 +274,4 @@ void LayoutMinimapWidget::leaveEvent(QEvent*) {
     }
 }
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

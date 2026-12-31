@@ -1,12 +1,12 @@
 cmake_minimum_required(VERSION 3.21)
 
-file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" DESKLOCK_VERSION_RAW)
-string(STRIP "${DESKLOCK_VERSION_RAW}" DESKLOCK_VERSION)
-if(NOT DESKLOCK_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
-    message(FATAL_ERROR "Invalid VERSION file content: '${DESKLOCK_VERSION}'")
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" DESKMOOR_VERSION_RAW)
+string(STRIP "${DESKMOOR_VERSION_RAW}" DESKMOOR_VERSION)
+if(NOT DESKMOOR_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    message(FATAL_ERROR "Invalid VERSION file content: '${DESKMOOR_VERSION}'")
 endif()
 
-project(DeskLock VERSION ${DESKLOCK_VERSION} LANGUAGES CXX)
+project(DeskMoor VERSION ${DESKMOOR_VERSION} LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,7 +21,7 @@ if(MSVC)
 endif()
 
 add_compile_definitions(
-    DESKLOCK_VERSION="${DESKLOCK_VERSION}"
+    DESKMOOR_VERSION="${DESKMOOR_VERSION}"
     UNICODE
     _UNICODE
     NOMINMAX
@@ -55,9 +55,9 @@ set(CORE_SOURCES
     src/core/MemoryTrimmer.cpp
 )
 
-add_library(desklock_core STATIC ${CORE_SOURCES})
-target_include_directories(desklock_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_link_libraries(desklock_core PUBLIC
+add_library(deskmoor_core STATIC ${CORE_SOURCES})
+target_include_directories(deskmoor_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(deskmoor_core PUBLIC
     Qt6::Core
     Qt6::Gui
     ole32
@@ -88,46 +88,46 @@ set(UI_SOURCES
     src/ui/TrayController.cpp
 )
 
-string(REPLACE "." "," DESKLOCK_VERSION_COMMA "${DESKLOCK_VERSION}")
-set(DESKLOCK_ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets/desklock.ico")
+string(REPLACE "." "," DESKMOOR_VERSION_COMMA "${DESKMOOR_VERSION}")
+set(DESKMOOR_ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/assets/deskmoor.ico")
 configure_file(
     "${CMAKE_CURRENT_SOURCE_DIR}/packaging/windows/version.rc.in"
     "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
     @ONLY
 )
 
-add_executable(DeskLock WIN32
+add_executable(DeskMoor WIN32
     src/main.cpp
     ${UI_SOURCES}
     "${CMAKE_CURRENT_BINARY_DIR}/version.rc"
 )
-target_link_libraries(DeskLock PRIVATE
-    desklock_core
+target_link_libraries(DeskMoor PRIVATE
+    deskmoor_core
     Qt6::Widgets
     Qt6::Svg
     dwmapi
 )
 
 enable_testing()
-add_executable(desklock_tests
-    tests/test_desklock.cpp
+add_executable(deskmoor_tests
+    tests/test_deskmoor.cpp
     ${UI_SOURCES}
 )
-target_link_libraries(desklock_tests PRIVATE
-    desklock_core
+target_link_libraries(deskmoor_tests PRIVATE
+    deskmoor_core
     Qt6::Widgets
     Qt6::Svg
     Qt6::Test
     dwmapi
 )
-add_test(NAME desklock_tests COMMAND desklock_tests)
+add_test(NAME deskmoor_tests COMMAND deskmoor_tests)
 
-add_executable(desklock_screenshots
+add_executable(deskmoor_screenshots
     scripts/render-screenshots.cpp
     ${UI_SOURCES}
 )
-target_link_libraries(desklock_screenshots PRIVATE
-    desklock_core
+target_link_libraries(deskmoor_screenshots PRIVATE
+    deskmoor_core
     Qt6::Widgets
     Qt6::Svg
     dwmapi

@@ -2,7 +2,7 @@
 
 #include "DesktopBackend.h"
 
-namespace desklock {
+namespace deskmoor {
 
 class DesktopListViewBackend : public IDesktopBackend {
 public:
@@ -16,4 +16,4 @@ public:
     bool setAutoArrangeEnabled(bool enabled, QString& outError) override;
 };
 
-}  // namespace desklock
+}  // namespace deskmoor

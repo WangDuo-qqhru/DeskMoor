@@ -18,16 +18,16 @@
 #include <QStackedWidget>
 #include <QTableWidget>
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 
 public:
-    MainWindow(desklock::ConfigStore& store,
-               desklock::DesktopService& service,
-               desklock::DisplayMonitor& monitor,
-               desklock::GuardianController& guardian,
+    MainWindow(deskmoor::ConfigStore& store,
+               deskmoor::DesktopService& service,
+               deskmoor::DisplayMonitor& monitor,
+               deskmoor::GuardianController& guardian,
                QWidget* parent = nullptr);
 
     void showOnboardingIfNeeded(bool force = false);
@@ -45,7 +45,7 @@ private slots:
     void onRestoreClicked();
     void onRollbackSavedClicked();
     void onProfilesUpdated(const QString& focusFingerprint);
-    void onTopologyChanged(const desklock::DisplayTopology& topo);
+    void onTopologyChanged(const deskmoor::DisplayTopology& topo);
     void onProfileSelectionChanged();
     void onRenameSelectedProfile();
     void onDeleteSelectedProfile();
@@ -64,10 +64,10 @@ private:
     void refreshPreviewArea();
     void checkAutoArrangeBanner();
 
-    desklock::ConfigStore& m_store;
-    desklock::DesktopService& m_service;
-    desklock::DisplayMonitor& m_monitor;
-    desklock::GuardianController& m_guardian;
+    deskmoor::ConfigStore& m_store;
+    deskmoor::DesktopService& m_service;
+    deskmoor::DisplayMonitor& m_monitor;
+    deskmoor::GuardianController& m_guardian;
 
     bool m_quitting = false;
 
@@ -101,4 +101,4 @@ private:
     ToastOverlay* m_toast = nullptr;
 };
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

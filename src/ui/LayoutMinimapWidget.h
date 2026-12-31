@@ -6,7 +6,7 @@
 
 #include <optional>
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 class LayoutMinimapWidget : public QWidget {
     Q_OBJECT
@@ -14,8 +14,8 @@ class LayoutMinimapWidget : public QWidget {
 public:
     explicit LayoutMinimapWidget(QWidget* parent = nullptr);
 
-    void setProfile(const std::optional<desklock::LayoutProfile>& profile, bool isLiveMatch = false);
-    void setLivePreviewIcons(const QVector<desklock::DesktopIconItem>& icons,
+    void setProfile(const std::optional<deskmoor::LayoutProfile>& profile, bool isLiveMatch = false);
+    void setLivePreviewIcons(const QVector<deskmoor::DesktopIconItem>& icons,
                              const QRect& workRect,
                              int width,
                              int height);
@@ -29,14 +29,14 @@ protected:
 private:
     struct RenderedTile {
         QRectF rect;
-        desklock::DesktopIconItem icon;
+        deskmoor::DesktopIconItem icon;
     };
 
     QRectF computeLogicalSceneRect() const;
     QRectF computeCanvasRect() const;
     void rebuildTiles();
 
-    std::optional<desklock::LayoutProfile> m_profile;
+    std::optional<deskmoor::LayoutProfile> m_profile;
     bool m_isLiveMatch = false;
     QRectF m_sceneRect;
     QRectF m_primarySceneRect;
@@ -45,4 +45,4 @@ private:
     int m_hoverIndex = -1;
 };
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

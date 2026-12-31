@@ -21,7 +21,7 @@
 
 #include <iostream>
 
-using namespace desklock;
+using namespace deskmoor;
 
 namespace {
 
@@ -73,7 +73,7 @@ QVector<DesktopIconItem> makeSampleIcons() {
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
     if (argc < 3) {
-        std::cerr << "Usage: desklock_screenshots <output_dir> <temp_dir>\n";
+        std::cerr << "Usage: deskmoor_screenshots <output_dir> <temp_dir>\n";
         return 1;
     }
 
@@ -82,7 +82,7 @@ int main(int argc, char** argv) {
     QDir().mkpath(outDirPath);
     QDir().mkpath(tmpDirPath);
 
-    desklock::ui::applyGlobalLightStyle(app);
+    deskmoor::ui::applyGlobalLightStyle(app);
 
     const QString cfgPath = QDir(tmpDirPath).filePath(QStringLiteral("demo-config.json"));
     QFile::remove(cfgPath);
@@ -148,7 +148,7 @@ int main(int argc, char** argv) {
     GuardianController guardian(store, svc, monitor, watcher, hotkeys);
 
     // 1. 主界面截图（顶部标签替换为纯示例脱敏分辨率）
-    desklock::ui::MainWindow mainWin(store, svc, monitor, guardian);
+    deskmoor::ui::MainWindow mainWin(store, svc, monitor, guardian);
     if (auto* badge = mainWin.findChild<QLabel*>(QStringLiteral("BadgeChip"))) {
         badge->setText(QStringLiteral("[扩展] 3840×2160 (150%) + 1920×1080 (100%)"));
     }
@@ -158,11 +158,11 @@ int main(int argc, char** argv) {
     mainPm.save(QDir(outDirPath).filePath(QStringLiteral("main-window.png")), "PNG");
 
     // 2. 设置与快捷键中心截图（模拟改动一项触发“未生效修改”橙色高亮提醒态，并将导出目录设为脱敏示例路径）
-    desklock::ui::SettingsDialog settingsDlg(settings, true);
+    deskmoor::ui::SettingsDialog settingsDlg(settings, true);
     settingsDlg.resize(640, 680);
     settingsDlg.ensurePolished();
     if (auto* exportEdit = settingsDlg.findChild<QLineEdit*>(QStringLiteral("ExportDirEdit"))) {
-        exportEdit->setText(QStringLiteral("D:\\Programs\\DeskLock\\Exports"));
+        exportEdit->setText(QStringLiteral("D:\\Programs\\DeskMoor\\Exports"));
     }
     if (auto* chk = settingsDlg.findChild<QCheckBox*>()) {
         chk->toggle();
@@ -171,7 +171,7 @@ int main(int argc, char** argv) {
     settingsPm.save(QDir(outDirPath).filePath(QStringLiteral("settings-dialog.png")), "PNG");
 
     // 3. 新手引导截图
-    desklock::ui::OnboardingDialog onboardingDlg(settings.hotkeys);
+    deskmoor::ui::OnboardingDialog onboardingDlg(settings.hotkeys);
     onboardingDlg.ensurePolished();
     const QPixmap guidePm = onboardingDlg.grab();
     guidePm.save(QDir(outDirPath).filePath(QStringLiteral("onboarding-guide.png")), "PNG");

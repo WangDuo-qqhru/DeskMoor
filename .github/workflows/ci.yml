@@ -28,7 +28,7 @@ jobs:
       - name: Generate placeholder icon if missing
         shell: pwsh
         run: |
-          if (-not (Test-Path 'assets/desklock.ico')) {
+          if (-not (Test-Path 'assets/deskmoor.ico')) {
             New-Item -ItemType Directory -Force -Path 'assets' | Out-Null
           }
 
@@ -43,4 +43,4 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          .\build\desklock_tests.exe
+          .\build\deskmoor_tests.exe

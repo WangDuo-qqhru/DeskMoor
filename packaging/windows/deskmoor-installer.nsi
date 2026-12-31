@@ -1,4 +1,4 @@
-; DeskLock Windows Installer Script (NSIS 3.x Unicode)
+; DeskMoor Windows Installer Script (NSIS 3.x Unicode)
 Unicode True
 ManifestDPIAware true
 ManifestSupportedOS all
@@ -9,21 +9,21 @@ ManifestSupportedOS all
 !include "FileFunc.nsh"
 !include "WinMessages.nsh"
 
-!define APP_NAME "DeskLock"
-!define APP_DISPLAY "DeskLock 桌面布局守护"
+!define APP_NAME "DeskMoor"
+!define APP_DISPLAY "DeskMoor 桌面布局守护"
 !ifndef APP_VERSION
   !define APP_VERSION "1.0.0"
 !endif
-!define APP_PUBLISHER "DeskLock Contributors"
-!define APP_EXE "DeskLock.exe"
+!define APP_PUBLISHER "DeskMoor Contributors"
+!define APP_EXE "DeskMoor.exe"
 !define DIST_DIR "..\..\dist"
-!define ICON_PATH "..\..\assets\desklock.ico"
-!define UNINSTALL_REG_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\DeskLock"
-!define APP_PATHS_REG_KEY "Software\Microsoft\Windows\CurrentVersion\App Paths\DeskLock.exe"
+!define ICON_PATH "..\..\assets\deskmoor.ico"
+!define UNINSTALL_REG_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\DeskMoor"
+!define APP_PATHS_REG_KEY "Software\Microsoft\Windows\CurrentVersion\App Paths\DeskMoor.exe"
 
 Name "${APP_DISPLAY} ${APP_VERSION}"
-OutFile "..\..\release\DeskLock-Setup-${APP_VERSION}.exe"
-InstallDir "$LOCALAPPDATA\Programs\DeskLock"
+OutFile "..\..\release\DeskMoor-Setup-${APP_VERSION}.exe"
+InstallDir "$LOCALAPPDATA\Programs\DeskMoor"
 InstallDirRegKey HKCU "${UNINSTALL_REG_KEY}" "InstallLocation"
 RequestExecutionLevel user
 BrandingText "${APP_DISPLAY}"
@@ -49,7 +49,7 @@ SetCompressorDictSize 32
 !define MUI_UNWELCOMEFINISHPAGE_BITMAP_STRETCH AspectFitHeight
 
 !define MUI_WELCOMEPAGE_TITLE "欢迎安装 ${APP_DISPLAY}"
-!define MUI_WELCOMEPAGE_TEXT "${APP_DISPLAY} 是一款轻量、零广告的多分辨率桌面图标布局守护工具。$\r$\n$\r$\n核心能力：$\r$\n  •  按分辨率与 DPI 缩放分档锁定多套桌面布局$\r$\n  •  切屏 1.5 秒防抖自动只读恢复，绝不覆盖完美布局$\r$\n  •  可视化微缩预览画布、一键撤销与新增文件避让$\r$\n  •  开机静默驻留托盘与全量自定义全局快捷键$\r$\n$\r$\n点击 [下一步] 选择安装位置并完成快捷选项配置。"
+!define MUI_WELCOMEPAGE_TEXT "${APP_DISPLAY} 是一款轻量、零广告的多分辨率桌面图标布局守护工具。$\r$\n$\r$\n核心能力：$\r$\n  •  按分辨率与 DPI 缩放分档锁定多套桌面布局$\r$\n  •  切屏极速自动只读恢复，绝不覆盖完美布局$\r$\n  •  可视化微缩预览画布、一键撤销与按分辨率导出$\r$\n  •  开机静默驻留托盘与全量自定义全局快捷键$\r$\n$\r$\n点击 [下一步] 选择安装位置并完成快捷选项配置。"
 
 !define MUI_FINISHPAGE_TITLE "${APP_DISPLAY} 安装完成"
 !define MUI_FINISHPAGE_TEXT "${APP_DISPLAY} 已成功安装到您的计算机。$\r$\n$\r$\n首次启动将弹出 3 步通透液态玻璃新手引导；您也可随时通过右下角系统托盘或全局快捷键（Ctrl+Alt+S 保存 / Ctrl+Alt+R 恢复 / Ctrl+Alt+D 唤起窗口）操作。"
@@ -89,7 +89,7 @@ Var OptDesktop
 Var OptStartMenu
 Var OptAutostart
 
-; 规范化安装路径：统一反斜杠、去除末尾斜杠，并确保末尾固定为独立的 \DeskLock 文件夹（防散装、防套娃）
+; 规范化安装路径：统一反斜杠、去除末尾斜杠，并确保末尾固定为独立的 \DeskMoor 文件夹（防散装、防套娃）
 Function NormalizeInstallDir
   Exch $R0
   Push $R1
@@ -154,7 +154,7 @@ Function NormalizeInstallDir
   ${If} $R1 == 2
     StrCpy $R2 $R0 1 1
     ${If} $R2 == ":"
-      StrCpy $R0 "$R0\DeskLock"
+      StrCpy $R0 "$R0\DeskMoor"
       Goto _NormDone
     ${EndIf}
   ${EndIf}
@@ -177,8 +177,8 @@ Function NormalizeInstallDir
     StrCpy $R4 $R0
   ${EndIf}
 
-  StrCmp $R4 "DeskLock" _NormDone 0
-  StrCpy $R0 "$R0\DeskLock"
+  StrCmp $R4 "DeskMoor" _NormDone 0
+  StrCpy $R0 "$R0\DeskMoor"
 
   _NormDone:
   Pop $R5
@@ -204,7 +204,7 @@ Function .onInit
   Call NormalizeInstallDir
   Pop $0
   ${If} $0 == ""
-    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\DeskLock"
+    StrCpy $INSTDIR "$LOCALAPPDATA\Programs\DeskMoor"
   ${Else}
     StrCpy $INSTDIR "$0"
   ${EndIf}
@@ -213,11 +213,11 @@ Function .onInit
     ${GetRoot} "$INSTDIR" $1
     ${If} $1 == ""
     ${OrIfNot} ${FileExists} "$1\*.*"
-      StrCpy $INSTDIR "$LOCALAPPDATA\Programs\DeskLock"
+      StrCpy $INSTDIR "$LOCALAPPDATA\Programs\DeskMoor"
     ${EndIf}
   ${EndIf}
 
-  nsExec::ExecToStack 'taskkill /F /IM DeskLock.exe'
+  nsExec::ExecToStack 'taskkill /F /IM DeskMoor.exe'
   Pop $0
   Pop $1
 FunctionEnd
@@ -257,7 +257,7 @@ Section "核心程序" SecCore
   ${EndIf}
 
   ${If} $OptAutostart == 1
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "DeskLock" '"$INSTDIR\${APP_EXE}" --autostart'
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "DeskMoor" '"$INSTDIR\${APP_EXE}" --autostart'
   ${EndIf}
   DoneShortcuts:
 SectionEnd
@@ -340,7 +340,7 @@ Function OptionsPageCreate
   ${NSD_CreateGroupBox} 0u 2u 100% 70u "安装位置"
   Pop $0
 
-  ${NSD_CreateLabel} 10u 13u 278u 11u "选择目标盘符或目录，安装时将自动创建独立的 DeskLock 文件夹："
+  ${NSD_CreateLabel} 10u 13u 278u 11u "选择目标盘符或目录，安装时将自动创建独立的 DeskMoor 文件夹："
   Pop $0
 
   ${NSD_CreateText} 10u 26u 218u 14u "$INSTDIR"
@@ -396,7 +396,7 @@ Function OptionsPageLeave
   ${GetRoot} "$0" $1
   ${If} $1 == ""
   ${OrIfNot} ${FileExists} "$1\*.*"
-    MessageBox MB_ICONEXCLAMATION|MB_OK "请选择有效的本地磁盘路径（例如 D:\DeskLock），安装程序会自动建立独立的 DeskLock 文件夹。"
+    MessageBox MB_ICONEXCLAMATION|MB_OK "请选择有效的本地磁盘路径（例如 D:\DeskMoor），安装程序会自动建立独立的 DeskMoor 文件夹。"
     Abort
   ${EndIf}
 
@@ -409,7 +409,7 @@ Function OptionsPageLeave
 FunctionEnd
 
 Function un.onInit
-  nsExec::ExecToStack 'taskkill /F /IM DeskLock.exe'
+  nsExec::ExecToStack 'taskkill /F /IM DeskMoor.exe'
   Pop $0
   Pop $1
 FunctionEnd
@@ -420,7 +420,7 @@ Section "Uninstall"
   Delete "$SMPROGRAMS\${APP_DISPLAY}\卸载 ${APP_DISPLAY}.lnk"
   RMDir "$SMPROGRAMS\${APP_DISPLAY}"
 
-  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "DeskLock"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "DeskMoor"
   DeleteRegKey HKCU "${APP_PATHS_REG_KEY}"
   DeleteRegKey HKCU "${UNINSTALL_REG_KEY}"
 

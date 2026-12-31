@@ -2,7 +2,7 @@
 
 #include <QtMath>
 
-namespace desklock {
+namespace deskmoor {
 
 namespace {
 
@@ -187,4 +187,4 @@ PlacementPlan computeLayoutPlacement(const LayoutProfile& savedProfile,
     return plan;
 }
 
-}  // namespace desklock
+}  // namespace deskmoor

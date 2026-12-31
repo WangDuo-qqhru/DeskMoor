@@ -1,10 +1,10 @@
 #pragma once
 
-namespace desklock {
+namespace deskmoor {
 
 class MemoryTrimmer {
 public:
     static void trimWorkingSet();
 };
 
-}  // namespace desklock
+}  // namespace deskmoor

@@ -10,7 +10,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 class HotkeyRecorderEdit : public QLineEdit {
     Q_OBJECT
@@ -37,14 +37,14 @@ class SettingsDialog : public QDialog {
     Q_OBJECT
 
 public:
-    SettingsDialog(const desklock::AppSettings& currentSettings,
+    SettingsDialog(const deskmoor::AppSettings& currentSettings,
                    bool currentAutostart,
                    QWidget* parent = nullptr);
 
     bool hasPendingChanges() const;
 
 signals:
-    void settingsApplied(const desklock::AppSettings& newSettings, bool autostartEnabled);
+    void settingsApplied(const deskmoor::AppSettings& newSettings, bool autostartEnabled);
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
@@ -59,9 +59,9 @@ private slots:
     void onApplyClicked();
 
 private:
-    desklock::AppSettings gatherDraftSettings() const;
+    deskmoor::AppSettings gatherDraftSettings() const;
 
-    desklock::AppSettings m_savedSettings;
+    deskmoor::AppSettings m_savedSettings;
     bool m_savedAutostart = false;
     QString m_draftExportDir;
 
@@ -88,4 +88,4 @@ private:
     QPushButton* m_applyBtn = nullptr;
 };
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

@@ -4,10 +4,10 @@
 #include <QIcon>
 #include <QWidget>
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 void applyGlobalLightStyle(QApplication& app);
 void applyDwmLightRoundedWindow(QWidget* window);
-QIcon createDeskLockIcon(int size = 64);
+QIcon createDeskMoorIcon(int size = 64);
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

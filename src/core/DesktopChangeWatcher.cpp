@@ -6,7 +6,7 @@
 
 #include <shlobj.h>
 
-namespace desklock {
+namespace deskmoor {
 
 DesktopChangeWatcher* DesktopChangeWatcher::s_instance = nullptr;
 
@@ -177,4 +177,4 @@ void CALLBACK DesktopChangeWatcher::winEventProc(HWINEVENTHOOK,
     QMetaObject::invokeMethod(s_instance, &DesktopChangeWatcher::triggerObservation, Qt::QueuedConnection);
 }
 
-}  // namespace desklock
+}  // namespace deskmoor

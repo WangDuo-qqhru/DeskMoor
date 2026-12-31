@@ -6,7 +6,7 @@
 #include <QKeyEvent>
 #include <QVBoxLayout>
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 namespace {
 
@@ -47,9 +47,9 @@ QWidget* makeStepPage(const QString& badge, const QString& title, const QString&
 
 }  // namespace
 
-OnboardingDialog::OnboardingDialog(const desklock::HotkeyBindings& hotkeys, QWidget* parent)
+OnboardingDialog::OnboardingDialog(const deskmoor::HotkeyBindings& hotkeys, QWidget* parent)
     : QDialog(parent) {
-    setWindowTitle(QStringLiteral("欢迎使用 DeskLock"));
+    setWindowTitle(QStringLiteral("欢迎使用 DeskMoor"));
     setFixedSize(560, 390);
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
 
@@ -67,14 +67,14 @@ OnboardingDialog::OnboardingDialog(const desklock::HotkeyBindings& hotkeys, QWid
     m_stack->addWidget(makeStepPage(
         QStringLiteral("第 1 步 / 共 3 步 · 多屏指纹锁定"),
         QStringLiteral("不同分辨率与缩放，各存各的完美布局"),
-        QStringLiteral("DeskLock 会同时识别每块显示器的物理分辨率、DPI 缩放和主副屏拓扑。"
+        QStringLiteral("DeskMoor 会同时识别每块显示器的物理分辨率、DPI 缩放和主副屏拓扑。"
                        "无论是 4K@150% 外接双屏，还是拔线后的 1080p 笔记本单屏，都会分别独立保存，互不干扰。"),
         QStringLiteral("建议：先在当前显示器环境下排好桌面文件夹，点击一次「保存当前布局」；切换屏幕后再排好保存一次即可。")));
 
     m_stack->addWidget(makeStepPage(
         QStringLiteral("第 2 步 / 共 3 步 · 智能防误存与自动归位"),
         QStringLiteral("新屏首次自动建档，稳定期变动自动跟随"),
-        QStringLiteral("首次切到未记录的新分辨率时，DeskLock 会先自动保存初始布局并右下角提示；"
+        QStringLiteral("首次切到未记录的新分辨率时，DeskMoor 会先自动保存初始布局并右下角提示；"
                        "稳定使用期间增删或整理图标，会在数秒后自动更新当前屏幕的布局；切屏瞬间自动开启防误存保护窗，绝不覆盖完美布局。"),
         QStringLiteral("提示：如果系统开启了「自动排列图标」，主界面顶部会出现提醒，点击即可一键关闭。")));
 
@@ -86,7 +86,7 @@ OnboardingDialog::OnboardingDialog(const desklock::HotkeyBindings& hotkeys, QWid
                        "• 立即恢复当前布局：%2\n"
                        "• 显示 / 隐藏主界面：%3")
             .arg(hotkeys.saveLayout, hotkeys.restoreLayout, hotkeys.toggleWindow),
-        QStringLiteral("按 Esc 可随时关闭引导。开机自启时 DeskLock 会安静驻留右下角托盘，不弹窗打扰。")));
+        QStringLiteral("按 Esc 可随时关闭引导。开机自启时 DeskMoor 会安静驻留右下角托盘，不弹窗打扰。")));
 
     cardLay->addWidget(m_stack, 1);
 
@@ -144,4 +144,4 @@ void OnboardingDialog::onNextClicked() {
     }
 }
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

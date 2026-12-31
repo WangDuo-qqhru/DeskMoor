@@ -5,7 +5,7 @@
 #include <QMap>
 #include <QSet>
 
-namespace desklock {
+namespace deskmoor {
 
 namespace {
 
@@ -192,4 +192,4 @@ bool HotkeyManager::nativeEventFilter(const QByteArray& eventType, void* message
     }
 }
 
-}  // namespace desklock
+}  // namespace deskmoor

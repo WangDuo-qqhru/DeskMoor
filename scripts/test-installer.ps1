@@ -4,10 +4,10 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $ReleaseDir = Join-Path $RepoRoot 'release'
 $DistDir = Join-Path $RepoRoot 'dist'
 $Version = (Get-Content -Path (Join-Path $RepoRoot 'VERSION') -Raw).Trim()
-$SetupExe = Join-Path $ReleaseDir ("DeskLock-Setup-{0}.exe" -f $Version)
+$SetupExe = Join-Path $ReleaseDir ("DeskMoor-Setup-{0}.exe" -f $Version)
 $TestRoot = Join-Path $RepoRoot 'build\installer-test'
-$RegUninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DeskLock'
-$RegAppPaths = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\DeskLock.exe'
+$RegUninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\DeskMoor'
+$RegAppPaths = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths\DeskMoor.exe'
 
 if (-not (Test-Path $SetupExe)) {
     throw "Missing installer: $SetupExe"
@@ -27,7 +27,7 @@ function Invoke-SilentProcess {
 }
 
 try {
-    # 用例 A：父目录自动追加 \DeskLock + 父目录文件完好 + EstimatedSize 精确
+    # 用例 A：父目录自动追加 \DeskMoor + 父目录文件完好 + EstimatedSize 精确
     Write-Host '==> Case A: Parent dir auto-append & EstimatedSize...'
     $caseAParent = Join-Path $TestRoot 'caseA_parent'
     New-Item -ItemType Directory -Force -Path $caseAParent | Out-Null
@@ -35,9 +35,9 @@ try {
     'do not touch' | Set-Content -Path $keepParentFile -Encoding UTF8
 
     Invoke-SilentProcess -FilePath $SetupExe -Arguments "/S /D=$caseAParent"
-    $caseAInstall = Join-Path $caseAParent 'DeskLock'
-    if (-not (Test-Path (Join-Path $caseAInstall 'DeskLock.exe'))) {
-        throw 'Case A failed: DeskLock.exe not installed under caseA_parent\DeskLock'
+    $caseAInstall = Join-Path $caseAParent 'DeskMoor'
+    if (-not (Test-Path (Join-Path $caseAInstall 'DeskMoor.exe'))) {
+        throw 'Case A failed: DeskMoor.exe not installed under caseA_parent\DeskMoor'
     }
     if (-not (Test-Path $keepParentFile)) {
         throw 'Case A failed: parent file keep_me.txt was lost'
@@ -57,8 +57,8 @@ try {
 
     Invoke-SilentProcess -FilePath (Join-Path $caseAInstall 'Uninstall.exe') -Arguments '/S'
     Start-Sleep -Milliseconds 600
-    if (Test-Path (Join-Path $caseAInstall 'DeskLock.exe')) {
-        throw 'Case B failed: DeskLock.exe still exists after uninstall'
+    if (Test-Path (Join-Path $caseAInstall 'DeskMoor.exe')) {
+        throw 'Case B failed: DeskMoor.exe still exists after uninstall'
     }
     if (-not (Test-Path $userPersonal)) {
         throw 'Case B failed: user_personal_note.txt was deleted by uninstaller!'
@@ -67,13 +67,13 @@ try {
 
     # 用例 C：防套娃安装 + 干净卸载零残留
     Write-Host '==> Case C: Anti-nesting & clean uninstall...'
-    $caseCInstall = Join-Path $TestRoot 'caseC\DeskLock'
+    $caseCInstall = Join-Path $TestRoot 'caseC\DeskMoor'
     Invoke-SilentProcess -FilePath $SetupExe -Arguments "/S /D=$caseCInstall"
-    if (Test-Path (Join-Path $caseCInstall 'DeskLock\DeskLock.exe')) {
-        throw 'Case C failed: Nested DeskLock\DeskLock detected!'
+    if (Test-Path (Join-Path $caseCInstall 'DeskMoor\DeskMoor.exe')) {
+        throw 'Case C failed: Nested DeskMoor\DeskMoor detected!'
     }
-    if (-not (Test-Path (Join-Path $caseCInstall 'DeskLock.exe'))) {
-        throw 'Case C failed: DeskLock.exe missing in caseC\DeskLock'
+    if (-not (Test-Path (Join-Path $caseCInstall 'DeskMoor.exe'))) {
+        throw 'Case C failed: DeskMoor.exe missing in caseC\DeskMoor'
     }
     Invoke-SilentProcess -FilePath (Join-Path $caseCInstall 'Uninstall.exe') -Arguments '/S'
     Start-Sleep -Milliseconds 600

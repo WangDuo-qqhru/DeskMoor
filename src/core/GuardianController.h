@@ -12,7 +12,7 @@
 
 #include <functional>
 
-namespace desklock {
+namespace deskmoor {
 
 class GuardianController : public QObject {
     Q_OBJECT
@@ -43,12 +43,12 @@ public slots:
     void rollbackSelectedProfile(const QString& profileIdOrFp);
     void setAutoRestoreEnabled(bool enabled);
     void setAutostartEnabled(bool enabled);
-    void applySettings(const desklock::AppSettings& newSettings, bool autostartEnabled);
+    void applySettings(const deskmoor::AppSettings& newSettings, bool autostartEnabled);
     void runStartupAutoSaveCheck();
 
     void onDisplayChangeStarted();
     void onDisplayTransitionCancelled();
-    void onTopologySettled(const desklock::DisplayTopology& topo);
+    void onTopologySettled(const deskmoor::DisplayTopology& topo);
     void onDesktopChangeSettled();
     void onSessionResumedOrUnlocked();
 
@@ -90,4 +90,4 @@ private:
     DisplayTopology m_verifyTopo;
 };
 
-}  // namespace desklock
+}  // namespace deskmoor

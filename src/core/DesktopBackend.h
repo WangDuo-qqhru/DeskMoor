@@ -6,7 +6,7 @@
 #include <QString>
 #include <QVector>
 
-namespace desklock {
+namespace deskmoor {
 
 class IDesktopBackend {
 public:
@@ -21,4 +21,4 @@ public:
     virtual bool setAutoArrangeEnabled(bool enabled, QString& outError) = 0;
 };
 
-}  // namespace desklock
+}  // namespace deskmoor

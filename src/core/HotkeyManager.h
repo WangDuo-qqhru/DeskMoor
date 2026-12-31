@@ -6,7 +6,7 @@
 #include <QObject>
 #include <QStringList>
 
-namespace desklock {
+namespace deskmoor {
 
 struct ParsedHotkey {
     bool valid = false;
@@ -42,4 +42,4 @@ signals:
     void toggleWindowRequested();
 };
 
-}  // namespace desklock
+}  // namespace deskmoor

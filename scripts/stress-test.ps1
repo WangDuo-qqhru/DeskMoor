@@ -6,12 +6,12 @@
 $ErrorActionPreference = 'Stop'
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$DistExe = Join-Path $RepoRoot 'dist\DeskLock.exe'
+$DistExe = Join-Path $RepoRoot 'dist\DeskMoor.exe'
 if (-not (Test-Path $DistExe)) {
-    throw "Missing dist\DeskLock.exe; run build-release.ps1 first"
+    throw "Missing dist\DeskMoor.exe; run build-release.ps1 first"
 }
 
-Get-Process -Name 'DeskLock' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Get-Process -Name 'DeskMoor' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 400
 
 Write-Host "==> Starting 60s continuous soak test for $DistExe --autostart ..."
@@ -35,7 +35,7 @@ try {
 
         $p = Get-Process -Id $proc.Id -ErrorAction SilentlyContinue
         if (-not $p -or $p.HasExited) {
-            throw "DeskLock process exited prematurely at t=${elapsed}s!"
+            throw "DeskMoor process exited prematurely at t=${elapsed}s!"
         }
 
         $samples += [PSCustomObject]@{

@@ -4,11 +4,11 @@
 
 #include <QDir>
 
-namespace desklock {
+namespace deskmoor {
 
 namespace {
 constexpr wchar_t kRunRegPath[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-constexpr wchar_t kValueName[] = L"DeskLock";
+constexpr wchar_t kValueName[] = L"DeskMoor";
 }  // namespace
 
 bool AutostartManager::isEnabled() {
@@ -80,4 +80,4 @@ void AutostartManager::repairPathIfEnabled(const QString& currentExePath) {
     }
 }
 
-}  // namespace desklock
+}  // namespace deskmoor

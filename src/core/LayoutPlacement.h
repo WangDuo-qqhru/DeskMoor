@@ -7,7 +7,7 @@
 #include <QRect>
 #include <QVector>
 
-namespace desklock {
+namespace deskmoor {
 
 struct PlacementPlan {
     QHash<QString, QPoint> targetPositions;
@@ -23,4 +23,4 @@ PlacementPlan computeLayoutPlacement(const LayoutProfile& savedProfile,
                                      NewIconPolicy newIconPolicy,
                                      const QVector<QRect>& allWorkRects = {});
 
-}  // namespace desklock
+}  // namespace deskmoor

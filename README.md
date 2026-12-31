@@ -1,7 +1,8 @@
-# DeskLock — 多分辨率桌面布局守护
+# DeskMoor — 多分辨率桌面布局守护
 
-> 开源仓库：[https://github.com/WangDuo-qqhru/DeskLock](https://github.com/WangDuo-qqhru/DeskLock)  
-> 轻量、零广告、原生 C++20 / Qt 6 实现的 Windows 桌面图标布局守护工具（后台常驻私有内存约 4.3 MB，待机 0% CPU），专为笔记本与外接多分辨率显示器来回切换场景打造。
+> 原名 `DeskLock`，为避免与既有开源项目重名，自 `v1.4.0` 起正式更名为 **DeskMoor**（已保留自动迁移旧版 `DeskLock` 配置）。  
+> 开源仓库：[https://github.com/WangDuo-qqhru/DeskMoor](https://github.com/WangDuo-qqhru/DeskMoor)  
+> 轻量、零广告、原生 C++20 / Qt 6 实现的 Windows 桌面图标布局守护工具（后台常驻私有内存约 4.4 MB，待机 0% CPU），专为笔记本与外接多分辨率显示器来回切换场景打造。
 
 ---
 
@@ -9,17 +10,17 @@
 
 | 主界面 · 可视化布局微缩预览与双轨配置列表 |
 | :---: |
-| ![DeskLock 主界面预览](docs/screenshots/main-window.png) |
+| ![DeskMoor 主界面预览](docs/screenshots/main-window.png) |
 
 | 设置与快捷键中心（含未保存修改高亮提醒） | 首次启动通透引导 |
 | :---: | :---: |
-| ![DeskLock 设置中心](docs/screenshots/settings-dialog.png) | ![DeskLock 新手引导](docs/screenshots/onboarding-guide.png) |
+| ![DeskMoor 设置中心](docs/screenshots/settings-dialog.png) | ![DeskMoor 新手引导](docs/screenshots/onboarding-guide.png) |
 
 ---
 
 ## 典型多屏切换场景示例
 
-| 切换场景 | DeskLock 自动行为 | 说明 |
+| 切换场景 | DeskMoor 自动行为 | 说明 |
 | :--- | :--- | :--- |
 | **笔记本单屏 → 外接 4K 扩展双屏** | **600ms 内优先恢复** `4K + 1080p` 默认布局，2 秒后静默二次校对 | 摆在扩展副屏上的图标原样保留在副屏，绝不拉回主屏 |
 | **扩展双屏 → 仅 4K 单屏（未曾单独保存）** | **两级兜底**先借用 `4K` 主屏布局归位，稳定 15 秒后再为单屏独立建档 | 原本在副屏的图标自动放回主屏空位，不掉出屏幕外 |
@@ -32,12 +33,12 @@
 
 ## 脱敏配置结构示例
 
-配置文件以原子写入方式持久化在 `%LOCALAPPDATA%\DeskLock\config.json`（以下为虚构示例）：
+配置文件以原子写入方式持久化在 `%LOCALAPPDATA%\DeskMoor\config.json`（首次启动自动兼容迁移旧版 `%LOCALAPPDATA%\DeskLock\config.json`；以下为虚构示例）：
 
 ```json
 {
   "schemaVersion": 1,
-  "app": "DeskLock",
+  "app": "DeskMoor",
   "settings": {
     "autoRestoreOnDisplayChange": true,
     "autoSaveOnNewDisplay": true,
@@ -89,22 +90,23 @@
 
 ## 下载与安装（Windows SmartScreen 说明）
 
-1. 前往 Releases 页面下载 `DeskLock-Setup-1.3.1.exe`。
+1. 前往 Releases 页面下载 `DeskMoor-Setup-1.4.0.exe`。
 2. **Windows SmartScreen 提示处理**：由于个人开源软件未购买商业代码签名证书，首次运行时 Windows Defender SmartScreen 可能弹出蓝色保护框，请点击 **「更多信息」 -> 「仍要运行」**。
 3. **SHA-256 完整性校验**：可在 PowerShell 中运行以下命令比对官网公布的校验值：
    ```powershell
-   Get-FileHash .\DeskLock-Setup-1.3.1.exe -Algorithm SHA256
+   Get-FileHash .\DeskMoor-Setup-1.4.0.exe -Algorithm SHA256
    ```
 
 ---
 
 ## 已归档版本一览
 
-> 每次版本发布均严格保留历史安装包（`DeskLock-Setup-1.0.0.exe` ~ `DeskLock-Setup-1.3.1.exe` 共存），[release/SHA256SUMS.txt](release/SHA256SUMS.txt) 自动汇总所有留存版本的 SHA-256 校验值；Git 仓库中每个正式版本均保留对应的 Annotated Tag。
+> 每次版本发布均严格保留历史安装包（`v1.0.0` ~ `v1.3.1` 原名 `DeskLock-Setup-*.exe`，`v1.4.0` 起为 `DeskMoor-Setup-*.exe`），[release/SHA256SUMS.txt](release/SHA256SUMS.txt) 自动汇总所有留存版本的 SHA-256 校验值；Git 仓库中每个正式版本均保留对应的 Annotated Tag。
 
 | 版本 | 发布日期 | 核心变更摘要 | 安装包产物 |
 | :--- | :--- | :--- | :--- |
-| `v1.3.1` | 2026-12-31 | **按分辨率命名导出、专用导出目录与 UI 全面升级**：新增按分辨率+模式+时间戳自动命名导出与独立 `Exports` 文件夹（支持设置页自定义路径）；引入 `DeskLockLightStyle` 矢量自绘修复勾选框对勾 `✓` 与下拉框箭头 `⌄`；重构左侧等宽工具栏与三行卡片代理消除文字裁切与省略号；微缩图支持扩展双屏虚线分区及任务栏内嵌图例 | `release/DeskLock-Setup-1.3.1.exe` |
+| `v1.4.0` | 2026-12-31 | **正式更名为 DeskMoor 与旧配置自动无痛迁移**：全链路品牌、可执行程序（`DeskMoor.exe`）、安装包（`DeskMoor-Setup-1.4.0.exe`）、C++ 命名空间与注册表更名为 `DeskMoor`；首次启动自动无损迁移旧版 `DeskLock/config.json`（保留旧文件不删除），重绘图标与向导插图 | `release/DeskMoor-Setup-1.4.0.exe` |
+| `v1.3.1` | 2026-12-31 | **按分辨率命名导出、专用导出目录与 UI 全面升级**：新增按分辨率+模式+时间戳自动命名导出与独立 `Exports` 文件夹（支持设置页自定义路径）；引入矢量自绘修复勾选框对勾 `✓` 与下拉框箭头 `⌄`；重构左侧等宽工具栏与三行卡片代理消除文字裁切与省略号；微缩图支持扩展双屏虚线分区及任务栏内嵌图例 | `release/DeskLock-Setup-1.3.1.exe` |
 | `v1.3.0` | 2026-12-31 | **扩展 / 复制 / 单屏智能两级匹配与全屏免打扰**：基于 `QueryDisplayConfig` 识别 `[单屏]` / `[扩展]` / `[复制]`，未知新拓扑先按同主屏规格兜底归位、15s 稳定后再建档；支持保留扩展副屏（含负坐标）坐标与跨电脑按名精准导入；新增 D3D 全屏/PPT 勿扰检测、锁屏解锁 & 休眠唤醒静默巡检、切屏 2s 二次校对、自启路径自愈与 0 图标空保护 | `release/DeskLock-Setup-1.3.0.exe` |
 | `v1.2.2` | 2026-12-31 | **防死锁加固与 60s 驻留稳定性验证**：修复 `WM_DEVICECHANGE` 外设广播锁死过渡锁，新增 `displayTransitionCancelled()` 闭环解锁；系统回调全部改 `Qt::QueuedConnection` 异步入队；`DesktopListViewBackend` 全量改 `1500ms` 超时保护；修复托盘菜单与图标缓存生命周期，通过 300 次切屏压测与 60s 常驻监控 | `release/DeskLock-Setup-1.2.2.exe` |
 | `v1.2.1` | 2026-12-31 | **大面积乱排熔断与双轨独立配置**：切屏后需稳定停留满 30 秒才监听小幅改动更新；检测到 `>=40%`（或 `>=8` 个且 `>=30%`）图标同时移位自动熔断拒绝覆盖；配置主键拆分为 `default::` 与 `custom::`，用户导入/另存布局完全独立不重合；左侧列表启用 `Qt::ElideNone` 消除重命名省略号 | `release/DeskLock-Setup-1.2.1.exe` |
@@ -113,13 +115,13 @@
 | `v1.1.0` | 2026-12-31 | **新分辨率自动建档与系统通知乱码修复**：切换到未记录新分辨率自动保存初始布局；新增事件驱动 `DesktopChangeWatcher` 在稳定期自动保存小幅变动并带切屏保护窗；`version.rc` 加 `#pragma code_page(65001)` 修复系统通知栏中文乱码 | `release/DeskLock-Setup-1.1.0.exe` |
 | `v1.0.0` | 2026-12-31 | **DeskLock 首发版本**：多屏拓扑指纹识别（Per-Monitor DPI V2）；官方 `IFolderView` COM 主引擎 + `SysListView32` 备用引擎；切屏防抖只读恢复、新增文件空闲网格避让、内存快照撤销、通透浅色玻璃 UI（Minimap / 坐标表 / 新手引导 / 全局快捷键）与 NSIS 白名单安全安装包 | `release/DeskLock-Setup-1.0.0.exe` |
 
-> 最新版本 `v1.3.1` 安装包 SHA-256：`8813C0DE32FAFB5858E3C2B0E10FA81248C6EF99818259573576DA029836BB91`（完整历史版本校验值见 [release/SHA256SUMS.txt](release/SHA256SUMS.txt)）。
+> 最新版本 `v1.4.0` 安装包 SHA-256：`4470CDB59D0160B2189915AB8B2A1AFA65740FB0FC01DF30FBA8BA2DC355FEC3`（完整历史版本校验值见 [release/SHA256SUMS.txt](release/SHA256SUMS.txt)）。
 
 ---
 
 ## 从源码构建与测试
 
-构建脚本通过环境变量或自动探测发现依赖（零硬编码路径），支持 `DESKLOCK_QT_PREFIX`、`DESKLOCK_MSVC_SETUP`、`DESKLOCK_CMAKE_BIN`、`DESKLOCK_NINJA_BIN`、`DESKLOCK_MAKENSIS`。
+构建脚本通过环境变量或自动探测发现依赖（零硬编码路径），支持 `DESKMOOR_QT_PREFIX`、`DESKMOOR_MSVC_SETUP`、`DESKMOOR_CMAKE_BIN`、`DESKMOOR_NINJA_BIN`、`DESKMOOR_MAKENSIS`。
 
 ```powershell
 # 1. 编译 Release、部署 dist/ 并打包 NSIS 安装包

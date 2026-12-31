@@ -13,11 +13,11 @@
 #include <algorithm>
 #include <vector>
 
-namespace desklock {
+namespace deskmoor {
 
 namespace {
 
-constexpr wchar_t kBroadcastWndClass[] = L"DeskLock_DisplayBroadcast_TopWindow";
+constexpr wchar_t kBroadcastWndClass[] = L"DeskMoor_DisplayBroadcast_TopWindow";
 
 BOOL CALLBACK enumMonitorsProc(HMONITOR hMon, HDC, LPRECT, LPARAM lParam) {
     auto* list = reinterpret_cast<QVector<MonitorSnapshot>*>(lParam);
@@ -312,4 +312,4 @@ void DisplayMonitor::onDebounceTimeout() {
     }
 }
 
-}  // namespace desklock
+}  // namespace deskmoor

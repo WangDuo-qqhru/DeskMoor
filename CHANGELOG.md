@@ -1,9 +1,16 @@
 # Changelog
 
-All notable changes to **DeskLock** will be documented in this file.
+All notable changes to **DeskMoor** (formerly *DeskLock*) will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.4.0] - 2026-12-31
+
+### Changed
+- **正式更名为 DeskMoor（避免开源项目重名）**：
+  - 全链路品牌与工程标识重塑：`DeskLock` → `DeskMoor`（可执行文件 `DeskMoor.exe`、安装包 `DeskMoor-Setup-1.4.0.exe`、C++ 命名空间 `deskmoor`、独立安装目录 `\DeskMoor`、全新应用图标 `assets/deskmoor.ico` 与安装向导插图）。
+  - **旧版配置自动无痛迁移**：首次启动 `DeskMoor` 时，若 `%LOCALAPPDATA%\DeskMoor\config.json` 尚不存在且同级存在旧版 `%LOCALAPPDATA%\DeskLock\config.json`，自动无损读取并迁移所有设置与已保存屏幕布局（保留旧文件不删除）。
 
 ## [1.3.1] - 2026-12-31
 

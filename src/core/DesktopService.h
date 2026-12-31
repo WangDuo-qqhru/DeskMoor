@@ -6,7 +6,7 @@
 
 #include <memory>
 
-namespace desklock {
+namespace deskmoor {
 
 enum class AutoSaveOutcome {
     NotNeeded = 0,
@@ -76,4 +76,4 @@ private:
     QHash<QString, QPoint> m_undoSnapshot;
 };
 
-}  // namespace desklock
+}  // namespace deskmoor

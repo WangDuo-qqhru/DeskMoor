@@ -19,7 +19,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-using namespace desklock;
+using namespace deskmoor;
 
 namespace {
 
@@ -72,7 +72,7 @@ public:
 
 }  // namespace
 
-class DeskLockTests : public QObject {
+class DeskMoorTests : public QObject {
     Q_OBJECT
 
 private slots:
@@ -136,7 +136,7 @@ private slots:
     }
 
     void testConfigStoreCacheAndAtomicPersistence() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_test_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_test_XXXXXX"));
         QVERIFY(dir.isValid());
         const QString cfgPath = dir.filePath(QStringLiteral("config.json"));
         const QString exportPath = dir.filePath(QStringLiteral("export.json"));
@@ -183,7 +183,7 @@ private slots:
     }
 
     void testDesktopServiceSaveRestoreUndoAndAutoArrange() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_svc_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_svc_XXXXXX"));
         QVERIFY(dir.isValid());
         ConfigStore store(dir.filePath(QStringLiteral("svc.json")));
 
@@ -250,7 +250,7 @@ private slots:
     }
 
     void testLayoutDiffToleranceAndAutoSaveOutcomes() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_autosave_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_autosave_XXXXXX"));
         QVERIFY(dir.isValid());
         ConfigStore store(dir.filePath(QStringLiteral("autosave.json")));
 
@@ -296,7 +296,7 @@ private slots:
     }
 
     void testGuardianControllerHeadlessAutoRestoreAndAutoSave() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_guard_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_guard_XXXXXX"));
         QVERIFY(dir.isValid());
         ConfigStore store(dir.filePath(QStringLiteral("guard.json")));
 
@@ -352,7 +352,7 @@ private slots:
     }
 
     void testCutScreenRaceNeverOverwritesTargetProfile() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_race_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_race_XXXXXX"));
         QVERIFY(dir.isValid());
         ConfigStore store(dir.filePath(QStringLiteral("race.json")));
 
@@ -418,7 +418,7 @@ private slots:
     }
 
     void testTransitionLockAndPreviousBackupRollback() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_rb_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_rb_XXXXXX"));
         QVERIFY(dir.isValid());
         ConfigStore store(dir.filePath(QStringLiteral("rb.json")));
 
@@ -464,7 +464,7 @@ private slots:
     }
 
     void testMassShuffleCircuitBreakerBlocksAutoSave() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_cb_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_cb_XXXXXX"));
         QVERIFY(dir.isValid());
         ConfigStore store(dir.filePath(QStringLiteral("cb.json")));
 
@@ -503,7 +503,7 @@ private slots:
     }
 
     void testCustomImportedProfilesStayIndependentFromDefaults() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_custom_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_custom_XXXXXX"));
         QVERIFY(dir.isValid());
         ConfigStore store(dir.filePath(QStringLiteral("main.json")));
         ConfigStore otherStore(dir.filePath(QStringLiteral("other.json")));
@@ -572,7 +572,7 @@ private slots:
     }
 
     void testNonDisplayDeviceEventUnlocksTransitionLock() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_unlock_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_unlock_XXXXXX"));
         QVERIFY(dir.isValid());
         ConfigStore store(dir.filePath(QStringLiteral("unlock.json")));
         auto mock = std::make_shared<MockDesktopBackend>();
@@ -591,7 +591,7 @@ private slots:
     }
 
     void testStressLoopNoCrashAndWindowLifecycle() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_stress_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_stress_XXXXXX"));
         QVERIFY(dir.isValid());
         ConfigStore store(dir.filePath(QStringLiteral("stress.json")));
 
@@ -655,9 +655,9 @@ private slots:
         }
 
         // 30 次主窗口反复创建、离屏渲染、关闭销毁生命周期压力测试
-        desklock::ui::applyGlobalLightStyle(*qApp);
+        deskmoor::ui::applyGlobalLightStyle(*qApp);
         for (int w = 0; w < 30; ++w) {
-            auto* win = new desklock::ui::MainWindow(store, svc, monitor, guardian);
+            auto* win = new deskmoor::ui::MainWindow(store, svc, monitor, guardian);
             win->resize(1040, 660);
             QVERIFY(!win->grab().isNull());
             delete win;
@@ -709,7 +709,7 @@ private slots:
     }
 
     void testTwoTierPrimaryFallbackAndEmptyIconGuardAndFullscreenSkip() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_v130_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_v130_XXXXXX"));
         QVERIFY(dir.isValid());
         ConfigStore store(dir.filePath(QStringLiteral("v130.json")));
 
@@ -766,7 +766,7 @@ private slots:
     }
 
     void testOffscreenUiSmoke() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_ui_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_ui_XXXXXX"));
         QVERIFY(dir.isValid());
         ConfigStore store(dir.filePath(QStringLiteral("ui.json")));
         auto mock = std::make_shared<MockDesktopBackend>();
@@ -777,9 +777,9 @@ private slots:
         HotkeyManager hotkeys;
         GuardianController guardian(store, svc, monitor, watcher, hotkeys);
 
-        desklock::ui::applyGlobalLightStyle(*qApp);
+        deskmoor::ui::applyGlobalLightStyle(*qApp);
 
-        desklock::ui::MainWindow win(store, svc, monitor, guardian);
+        deskmoor::ui::MainWindow win(store, svc, monitor, guardian);
         win.resize(1040, 660);
         auto* list = win.findChild<QListWidget*>();
         QVERIFY(list != nullptr);
@@ -787,10 +787,10 @@ private slots:
         QVERIFY(list->wordWrap());
         QVERIFY(!win.grab().isNull());
 
-        desklock::ui::OnboardingDialog onb(store.settings().hotkeys);
+        deskmoor::ui::OnboardingDialog onb(store.settings().hotkeys);
         QVERIFY(!onb.grab().isNull());
 
-        desklock::ui::SettingsDialog dlg(store.settings(), false);
+        deskmoor::ui::SettingsDialog dlg(store.settings(), false);
         QVERIFY(!dlg.hasPendingChanges());
         auto* applyBtn = dlg.findChild<QPushButton*>(QStringLiteral("PrimaryBtn"));
         QVERIFY(applyBtn != nullptr);
@@ -799,7 +799,7 @@ private slots:
     }
 
     void testExportResolutionNamingAndDedicatedDir() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_export_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_export_XXXXXX"));
         QVERIFY(dir.isValid());
         const QString fakeAppDir = dir.filePath(QStringLiteral("AppBin"));
         QVERIFY(QDir().mkpath(fakeAppDir));
@@ -869,7 +869,7 @@ private slots:
     }
 
     void testMainWindowLayoutButtonsNotClippedAndSettingsExportDir() {
-        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_ui_layout_XXXXXX"));
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_ui_layout_XXXXXX"));
         QVERIFY(dir.isValid());
         ConfigStore store(dir.filePath(QStringLiteral("ui.json")));
         auto mock = std::make_shared<MockDesktopBackend>();
@@ -883,9 +883,9 @@ private slots:
         HotkeyManager hotkeys;
         GuardianController guardian(store, svc, monitor, watcher, hotkeys);
 
-        desklock::ui::applyGlobalLightStyle(*qApp);
+        deskmoor::ui::applyGlobalLightStyle(*qApp);
 
-        desklock::ui::MainWindow win(store, svc, monitor, guardian);
+        deskmoor::ui::MainWindow win(store, svc, monitor, guardian);
         win.resize(920, 580);
         win.show();
         QCoreApplication::processEvents();
@@ -908,12 +908,52 @@ private slots:
         QVERIFY(!segBtns[0]->isChecked());
         QVERIFY(segBtns[1]->isChecked());
 
-        desklock::ui::SettingsDialog dlg(store.settings(), false);
+        deskmoor::ui::SettingsDialog dlg(store.settings(), false);
         auto* exportEdit = dlg.findChild<QLineEdit*>(QStringLiteral("ExportDirEdit"));
         QVERIFY(exportEdit != nullptr);
         QVERIFY(!exportEdit->text().trimmed().isEmpty());
     }
+
+    void testLegacyDeskLockConfigAutoMigration() {
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/deskmoor_migrate_XXXXXX"));
+        QVERIFY(dir.isValid());
+
+        const QString legacyDir = dir.filePath(QStringLiteral("DeskLock"));
+        QVERIFY(QDir().mkpath(legacyDir));
+        const QString legacyCfg = QDir(legacyDir).filePath(QStringLiteral("config.json"));
+        const QString newCfg = dir.filePath(QStringLiteral("DeskMoor/config.json"));
+
+        {
+            ConfigStore legacyStore(legacyCfg);
+            AppSettings ls = legacyStore.settings();
+            ls.debounceMs = 1500;
+            ls.onboardingCompleted = true;
+            QString err;
+            QVERIFY(legacyStore.updateSettings(ls, err));
+
+            LayoutProfile lp;
+            lp.isCustom = false;
+            lp.fingerprint = QStringLiteral("P_3840x2160@144");
+            lp.alias = QStringLiteral("旧版4K布局");
+            lp.readableLabel = QStringLiteral("[单屏] 3840×2160 (150%)");
+            lp.primaryWidth = 3840;
+            lp.primaryHeight = 2160;
+            lp.primaryDpi = 144;
+            lp.icons = {{QStringLiteral("id1"), QStringLiteral("Work"), true, QPoint(48, 48)}};
+            QVERIFY(legacyStore.upsertProfile(lp, err));
+        }
+
+        // 新路径尚不存在，加载时应自动从同级 DeskLock/config.json 无损迁移并保留旧文件
+        ConfigStore migratedStore(newCfg);
+        QVERIFY(QFile::exists(newCfg));
+        QVERIFY(QFile::exists(legacyCfg));
+        QCOMPARE(migratedStore.settings().debounceMs, 1500);
+        QVERIFY(migratedStore.settings().onboardingCompleted);
+        QCOMPARE(migratedStore.profiles().size(), 1);
+        QCOMPARE(migratedStore.profiles().first().alias, QStringLiteral("旧版4K布局"));
+        QCOMPARE(migratedStore.profiles().first().icons.first().pos, QPoint(48, 48));
+    }
 };
 
-QTEST_MAIN(DeskLockTests)
-#include "test_desklock.moc"
+QTEST_MAIN(DeskMoorTests)
+#include "test_deskmoor.moc"

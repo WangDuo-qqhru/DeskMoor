@@ -10,19 +10,19 @@ $RepoRoot = Split-Path -Parent $PSScriptRoot
 $DistDir = Join-Path $RepoRoot 'dist'
 $ReleaseDir = Join-Path $RepoRoot 'release'
 $VersionFile = Join-Path $RepoRoot 'VERSION'
-$NsiScript = Join-Path $RepoRoot 'packaging\windows\desklock-installer.nsi'
-$IcoPath = Join-Path $RepoRoot 'assets\desklock.ico'
+$NsiScript = Join-Path $RepoRoot 'packaging\windows\deskmoor-installer.nsi'
+$IcoPath = Join-Path $RepoRoot 'assets\deskmoor.ico'
 $WelcomeBmp = Join-Path $RepoRoot 'packaging\windows\assets\welcome.bmp'
 $HeaderBmp = Join-Path $RepoRoot 'packaging\windows\assets\header.bmp'
 
-$Makensis = if ($env:DESKLOCK_MAKENSIS) {
-    $env:DESKLOCK_MAKENSIS
+$Makensis = if ($env:DESKMOOR_MAKENSIS) {
+    $env:DESKMOOR_MAKENSIS
 } elseif (Get-Command makensis.exe -ErrorAction SilentlyContinue) {
     (Get-Command makensis.exe).Source
 } elseif (Test-Path 'E:\Tools\nsis\makensis.exe') {
     'E:\Tools\nsis\makensis.exe'
 } else {
-    throw 'Missing NSIS compiler (makensis.exe). Set DESKLOCK_MAKENSIS.'
+    throw 'Missing NSIS compiler (makensis.exe). Set DESKMOOR_MAKENSIS.'
 }
 
 $AppVersion = (Get-Content -Path $VersionFile -Raw).Trim()
@@ -31,9 +31,9 @@ if ($AppVersion -notmatch '^\d+\.\d+\.\d+$') {
 }
 
 if ($RegenerateArt -or -not (Test-Path $IcoPath) -or -not (Test-Path $WelcomeBmp) -or -not (Test-Path $HeaderBmp)) {
-    Write-Host '==> Generating DeskLock app icon and installer artwork...'
-    $QtPrefix = if ($env:DESKLOCK_QT_PREFIX) { $env:DESKLOCK_QT_PREFIX } elseif ($env:QT_PREFIX) { $env:QT_PREFIX } else { 'E:\Tools\Qt\6.9.3\msvc2022_64' }
-    $MsvcSetup = if ($env:DESKLOCK_MSVC_SETUP) { $env:DESKLOCK_MSVC_SETUP } else { 'E:\Tools\msvc\setup_x64.bat' }
+    Write-Host '==> Generating DeskMoor app icon and installer artwork...'
+    $QtPrefix = if ($env:DESKMOOR_QT_PREFIX) { $env:DESKMOOR_QT_PREFIX } elseif ($env:QT_PREFIX) { $env:QT_PREFIX } else { 'E:\Tools\Qt\6.9.3\msvc2022_64' }
+    $MsvcSetup = if ($env:DESKMOOR_MSVC_SETUP) { $env:DESKMOOR_MSVC_SETUP } else { 'E:\Tools\msvc\setup_x64.bat' }
     $ToolsBuild = Join-Path $RepoRoot 'build\tools'
     New-Item -ItemType Directory -Force -Path $ToolsBuild | Out-Null
 
@@ -61,12 +61,10 @@ if ($RegenerateArt -or -not (Test-Path $IcoPath) -or -not (Test-Path $WelcomeBmp
     if ($LASTEXITCODE -ne 0) {
         throw "render-assets compile failed (exit $LASTEXITCODE)"
     }
-    $env:QT_QPA_PLATFORM = 'offscreen'
     & $artExe $RepoRoot
     if ($LASTEXITCODE -ne 0) {
         throw "render-assets failed (exit $LASTEXITCODE)"
     }
-    Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue
 }
 
 if (-not $SkipBuild) {
@@ -81,9 +79,9 @@ if (-not $SkipBuild) {
     }
 }
 
-$mainExe = Join-Path $DistDir 'DeskLock.exe'
+$mainExe = Join-Path $DistDir 'DeskMoor.exe'
 if (-not (Test-Path $mainExe)) {
-    throw "Missing dist\DeskLock.exe"
+    throw "Missing dist\DeskMoor.exe"
 }
 
 New-Item -ItemType Directory -Force -Path $ReleaseDir | Out-Null
@@ -95,7 +93,7 @@ $UninstallManifest = Join-Path $NsisBuildDir 'uninstall-manifest.nsh'
 $distRootNorm = [System.IO.Path]::GetFullPath($DistDir).TrimEnd('\', '/')
 
 $manifestLines = [System.Collections.Generic.List[string]]::new()
-$manifestLines.Add('; Auto-generated whitelist uninstall manifest for DeskLock')
+$manifestLines.Add('; Auto-generated whitelist uninstall manifest for DeskMoor')
 $distFiles = Get-ChildItem -Path $DistDir -File -Recurse | Sort-Object FullName
 foreach ($f in $distFiles) {
     $rel = $f.FullName.Substring($distRootNorm.Length).TrimStart('\', '/')
@@ -117,13 +115,13 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllLines($UninstallManifest, $manifestLines, $utf8NoBom)
 Write-Host ("==> Generated whitelist uninstall manifest ({0} files, {1} subdirs)" -f $distFiles.Count, $distDirs.Count)
 
-Write-Host ("==> Building single-file installer DeskLock-Setup-{0}.exe via NSIS..." -f $AppVersion)
+Write-Host ("==> Building single-file installer DeskMoor-Setup-{0}.exe via NSIS..." -f $AppVersion)
 & $Makensis /INPUTCHARSET UTF8 "/DAPP_VERSION=$AppVersion" "/DUNINSTALL_MANIFEST=$UninstallManifest" /V2 $NsiScript
 if ($LASTEXITCODE -ne 0) {
     throw "makensis failed (exit $LASTEXITCODE)"
 }
 
-$setupExe = Join-Path $ReleaseDir ("DeskLock-Setup-{0}.exe" -f $AppVersion)
+$setupExe = Join-Path $ReleaseDir ("DeskMoor-Setup-{0}.exe" -f $AppVersion)
 if (-not (Test-Path $setupExe)) {
     throw "Expected installer not produced: $setupExe"
 }
@@ -131,7 +129,10 @@ if (-not (Test-Path $setupExe)) {
 $info = Get-Item $setupExe
 $hash = (Get-FileHash -Path $setupExe -Algorithm SHA256).Hash
 $sumFile = Join-Path $ReleaseDir 'SHA256SUMS.txt'
-$allInstallers = Get-ChildItem -Path $ReleaseDir -Filter 'DeskLock-Setup-*.exe' | Sort-Object Name
+$allInstallers = @()
+$allInstallers += Get-ChildItem -Path $ReleaseDir -Filter 'DeskMoor-Setup-*.exe'
+$allInstallers += Get-ChildItem -Path $ReleaseDir -Filter 'DeskLock-Setup-*.exe'
+$allInstallers = $allInstallers | Sort-Object Name -Unique
 $sumLines = foreach ($item in $allInstallers) {
     $h = (Get-FileHash -Path $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     "{0}  {1}" -f $h, $item.Name

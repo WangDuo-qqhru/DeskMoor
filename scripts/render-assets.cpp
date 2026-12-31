@@ -101,7 +101,7 @@ bool saveWelcomeBmp(const QString& path) {
 
     p.setPen(QColor(15, 23, 42));
     p.setFont(QFont(QStringLiteral("Microsoft YaHei UI"), 13, QFont::Bold));
-    p.drawText(QRect(10, 166, 144, 32), Qt::AlignCenter, QStringLiteral("DeskLock"));
+    p.drawText(QRect(10, 166, 144, 32), Qt::AlignCenter, QStringLiteral("DeskMoor"));
     p.setPen(QColor(51, 65, 85));
     p.setFont(QFont(QStringLiteral("Microsoft YaHei UI"), 9));
     p.drawText(QRect(10, 198, 144, 48), Qt::AlignHCenter | Qt::TextWordWrap,
@@ -136,12 +136,12 @@ int main(int argc, char** argv) {
     root.mkpath(QStringLiteral("assets"));
     root.mkpath(QStringLiteral("packaging/windows/assets"));
 
-    const QString icoPath = root.filePath(QStringLiteral("assets/desklock.ico"));
+    const QString icoPath = root.filePath(QStringLiteral("assets/deskmoor.ico"));
     const QString welcomePath = root.filePath(QStringLiteral("packaging/windows/assets/welcome.bmp"));
     const QString headerPath = root.filePath(QStringLiteral("packaging/windows/assets/header.bmp"));
 
     if (!saveMultiSizeIco(icoPath, {16, 24, 32, 48, 64, 128, 256})) {
-        std::cerr << "Failed to write desklock.ico\n";
+        std::cerr << "Failed to write deskmoor.ico\n";
         return 2;
     }
     if (!saveWelcomeBmp(welcomePath) || !saveHeaderBmp(headerPath)) {

@@ -5,7 +5,7 @@
 #include <QObject>
 #include <QSystemTrayIcon>
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 class TrayController : public QObject {
     Q_OBJECT
@@ -34,4 +34,4 @@ private:
     QAction* m_actAutostart = nullptr;
 };
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

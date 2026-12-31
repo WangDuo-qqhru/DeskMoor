@@ -9,13 +9,14 @@
 #include <optional>
 #include <shared_mutex>
 
-namespace desklock {
+namespace deskmoor {
 
 class ConfigStore {
 public:
     explicit ConfigStore(const QString& configPath = QString());
 
     static QString defaultConfigPath();
+    static QString legacyConfigPathFor(const QString& targetConfigPath);
     static QString defaultExportDirectory(const QString& appDirOverride = QString());
     static QString resolveExportDirectory(const AppSettings& settings,
                                           const QString& appDirOverride = QString());
@@ -59,4 +60,4 @@ private:
     QVector<LayoutProfile> m_profiles;
 };
 
-}  // namespace desklock
+}  // namespace deskmoor

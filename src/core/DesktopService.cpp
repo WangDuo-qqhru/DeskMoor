@@ -8,7 +8,7 @@
 #include <QSet>
 #include <QtMath>
 
-namespace desklock {
+namespace deskmoor {
 
 LayoutDiffStats DesktopService::analyzeLayoutDiff(const QVector<DesktopIconItem>& saved,
                                                   const QVector<DesktopIconItem>& current,
@@ -351,4 +351,4 @@ bool DesktopService::disableAutoArrange(QString& outError) {
     return false;
 }
 
-}  // namespace desklock
+}  // namespace deskmoor

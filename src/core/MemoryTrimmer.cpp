@@ -5,7 +5,7 @@
 
 #include <QPixmapCache>
 
-namespace desklock {
+namespace deskmoor {
 
 void MemoryTrimmer::trimWorkingSet() {
     QPixmapCache::clear();
@@ -17,4 +17,4 @@ void MemoryTrimmer::trimWorkingSet() {
         0);
 }
 
-}  // namespace desklock
+}  // namespace deskmoor

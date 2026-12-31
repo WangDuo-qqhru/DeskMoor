@@ -13,7 +13,7 @@
 
 #include <vector>
 
-namespace desklock {
+namespace deskmoor {
 
 namespace {
 
@@ -270,4 +270,4 @@ bool DesktopComBackend::setAutoArrangeEnabled(bool enabled, QString& outError) {
     return true;
 }
 
-}  // namespace desklock
+}  // namespace deskmoor

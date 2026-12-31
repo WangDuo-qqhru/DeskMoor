@@ -24,8 +24,8 @@
 
 namespace {
 
-constexpr wchar_t kSingleInstanceMutex[] = L"Local\\DeskLock_SingleInstance_Mutex";
-constexpr wchar_t kIpcWindowTitle[] = L"DeskLock_IPC_Wakeup";
+constexpr wchar_t kSingleInstanceMutex[] = L"Local\\DeskMoor_SingleInstance_Mutex";
+constexpr wchar_t kIpcWindowTitle[] = L"DeskMoor_IPC_Wakeup";
 
 class SystemMessageFilter : public QAbstractNativeEventFilter {
 public:
@@ -90,11 +90,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
 
     for (int i = 1; i < argc; ++i) {
         if (strcmp(argv[i], "--version") == 0 || strcmp(argv[i], "-v") == 0) {
-            printConsoleLine("DeskLock " DESKLOCK_VERSION);
+            printConsoleLine("DeskMoor " DESKMOOR_VERSION);
             return 0;
         }
         if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
-            printConsoleLine("DeskLock " DESKLOCK_VERSION " - Multi-resolution Windows desktop layout guardian.\nOptions:\n  --autostart   Start minimized to system tray\n  --version     Show version\n  --help        Show help");
+            printConsoleLine("DeskMoor " DESKMOOR_VERSION " - Multi-resolution Windows desktop layout guardian.\nOptions:\n  --autostart   Start minimized to system tray\n  --version     Show version\n  --help        Show help");
             return 0;
         }
     }
@@ -102,7 +102,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
-    const UINT wakeupMsg = RegisterWindowMessageW(L"DeskLock_Wakeup_Message");
+    const UINT wakeupMsg = RegisterWindowMessageW(L"DeskMoor_Wakeup_Message");
     const UINT taskbarCreatedMsg = RegisterWindowMessageW(L"TaskbarCreated");
     HANDLE hMutex = CreateMutexW(nullptr, FALSE, kSingleInstanceMutex);
     if (hMutex && GetLastError() == ERROR_ALREADY_EXISTS) {
@@ -119,11 +119,11 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
                                    HWND_MESSAGE, nullptr, hInstance, nullptr);
 
     QApplication app(argc, argv);
-    app.setApplicationName(QStringLiteral("DeskLock"));
-    app.setApplicationVersion(QStringLiteral(DESKLOCK_VERSION));
+    app.setApplicationName(QStringLiteral("DeskMoor"));
+    app.setApplicationVersion(QStringLiteral(DESKMOOR_VERSION));
     app.setQuitOnLastWindowClosed(false);
 
-    desklock::ui::applyGlobalLightStyle(app);
+    deskmoor::ui::applyGlobalLightStyle(app);
 
     bool isAutostart = false;
     for (int i = 1; i < argc; ++i) {
@@ -133,38 +133,38 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
         }
     }
 
-    desklock::ConfigStore store;
-    const desklock::AppSettings settings = store.settings();
-    desklock::AutostartManager::repairPathIfEnabled(QCoreApplication::applicationFilePath());
+    deskmoor::ConfigStore store;
+    const deskmoor::AppSettings settings = store.settings();
+    deskmoor::AutostartManager::repairPathIfEnabled(QCoreApplication::applicationFilePath());
 
-    desklock::DesktopService service(store);
-    desklock::DisplayMonitor displayMonitor(settings.debounceMs);
-    desklock::DesktopChangeWatcher desktopWatcher(settings.autoSaveDebounceSec, true);
-    desklock::HotkeyManager hotkeyManager;
+    deskmoor::DesktopService service(store);
+    deskmoor::DisplayMonitor displayMonitor(settings.debounceMs);
+    deskmoor::DesktopChangeWatcher desktopWatcher(settings.autoSaveDebounceSec, true);
+    deskmoor::HotkeyManager hotkeyManager;
 
     QStringList hkWarnings;
     hotkeyManager.applyBindings(settings.hotkeys, hkWarnings);
 
-    desklock::GuardianController guardian(
+    deskmoor::GuardianController guardian(
         store, service, displayMonitor, desktopWatcher, hotkeyManager,
         QCoreApplication::applicationFilePath());
 
-    desklock::ui::TrayController tray;
+    deskmoor::ui::TrayController tray;
     tray.setAutoRestoreChecked(settings.autoRestoreOnDisplayChange);
-    tray.setAutostartChecked(desklock::AutostartManager::isEnabled());
+    tray.setAutostartChecked(deskmoor::AutostartManager::isEnabled());
 
-    QPointer<desklock::ui::MainWindow> mainWindow;
+    QPointer<deskmoor::ui::MainWindow> mainWindow;
     auto ensureAndShowMainWindow = [&](bool showGuideIfNeeded) {
         desktopWatcher.rebindHook();
         if (!mainWindow) {
-            mainWindow = new desklock::ui::MainWindow(store, service, displayMonitor, guardian);
-            QObject::connect(mainWindow, &desklock::ui::MainWindow::hiddenToTray, &app, [&mainWindow]() {
+            mainWindow = new deskmoor::ui::MainWindow(store, service, displayMonitor, guardian);
+            QObject::connect(mainWindow, &deskmoor::ui::MainWindow::hiddenToTray, &app, [&mainWindow]() {
                 if (mainWindow) {
                     mainWindow->deleteLater();
                     mainWindow = nullptr;
                 }
                 QTimer::singleShot(800, []() {
-                    desklock::MemoryTrimmer::trimWorkingSet();
+                    deskmoor::MemoryTrimmer::trimWorkingSet();
                 });
             });
         }
@@ -188,14 +188,14 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
     app.installNativeEventFilter(&hotkeyManager);
     app.installNativeEventFilter(&sysFilter);
 
-    QObject::connect(&displayMonitor, &desklock::DisplayMonitor::taskbarCreated,
-                     &desktopWatcher, &desklock::DesktopChangeWatcher::rebindHook);
+    QObject::connect(&displayMonitor, &deskmoor::DisplayMonitor::taskbarCreated,
+                     &desktopWatcher, &deskmoor::DesktopChangeWatcher::rebindHook);
 
-    QObject::connect(&hotkeyManager, &desklock::HotkeyManager::saveRequested,
-                     &guardian, &desklock::GuardianController::saveCurrentLayout);
-    QObject::connect(&hotkeyManager, &desklock::HotkeyManager::restoreRequested,
+    QObject::connect(&hotkeyManager, &deskmoor::HotkeyManager::saveRequested,
+                     &guardian, &deskmoor::GuardianController::saveCurrentLayout);
+    QObject::connect(&hotkeyManager, &deskmoor::HotkeyManager::restoreRequested,
                      &guardian, [&guardian]() { guardian.restoreLayout(); });
-    QObject::connect(&hotkeyManager, &desklock::HotkeyManager::toggleWindowRequested,
+    QObject::connect(&hotkeyManager, &deskmoor::HotkeyManager::toggleWindowRequested,
                      &app, [&]() {
                          if (mainWindow && mainWindow->isVisible()) {
                              mainWindow->close();
@@ -204,17 +204,17 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
                          }
                      });
 
-    QObject::connect(&tray, &desklock::ui::TrayController::showWindowRequested,
+    QObject::connect(&tray, &deskmoor::ui::TrayController::showWindowRequested,
                      &app, [&]() { ensureAndShowMainWindow(false); });
-    QObject::connect(&tray, &desklock::ui::TrayController::saveLayoutRequested,
-                     &guardian, &desklock::GuardianController::saveCurrentLayout);
-    QObject::connect(&tray, &desklock::ui::TrayController::restoreLayoutRequested,
+    QObject::connect(&tray, &deskmoor::ui::TrayController::saveLayoutRequested,
+                     &guardian, &deskmoor::GuardianController::saveCurrentLayout);
+    QObject::connect(&tray, &deskmoor::ui::TrayController::restoreLayoutRequested,
                      &guardian, [&guardian]() { guardian.restoreLayout(); });
-    QObject::connect(&tray, &desklock::ui::TrayController::autoRestoreToggled,
-                     &guardian, &desklock::GuardianController::setAutoRestoreEnabled);
-    QObject::connect(&tray, &desklock::ui::TrayController::autostartToggled,
-                     &guardian, &desklock::GuardianController::setAutostartEnabled);
-    QObject::connect(&tray, &desklock::ui::TrayController::quitRequested,
+    QObject::connect(&tray, &deskmoor::ui::TrayController::autoRestoreToggled,
+                     &guardian, &deskmoor::GuardianController::setAutoRestoreEnabled);
+    QObject::connect(&tray, &deskmoor::ui::TrayController::autostartToggled,
+                     &guardian, &deskmoor::GuardianController::setAutostartEnabled);
+    QObject::connect(&tray, &deskmoor::ui::TrayController::quitRequested,
                      &app, [&]() {
                          tray.hideIcon();
                          if (mainWindow) {
@@ -224,22 +224,22 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
                          app.quit();
                      });
 
-    QObject::connect(&guardian, &desklock::GuardianController::autoRestoreChanged,
-                     &tray, &desklock::ui::TrayController::setAutoRestoreChecked);
-    QObject::connect(&guardian, &desklock::GuardianController::autostartChanged,
-                     &tray, &desklock::ui::TrayController::setAutostartChecked);
-    QObject::connect(&guardian, &desklock::GuardianController::userFeedback,
+    QObject::connect(&guardian, &deskmoor::GuardianController::autoRestoreChanged,
+                     &tray, &deskmoor::ui::TrayController::setAutoRestoreChecked);
+    QObject::connect(&guardian, &deskmoor::GuardianController::autostartChanged,
+                     &tray, &deskmoor::ui::TrayController::setAutostartChecked);
+    QObject::connect(&guardian, &deskmoor::GuardianController::userFeedback,
                      &tray, [&tray](const QString& title, const QString& msg, bool, bool showTrayNotification) {
                          if (showTrayNotification) {
                              tray.showNotification(title, msg);
                          }
                      });
 
-    QTimer::singleShot(2000, &guardian, &desklock::GuardianController::runStartupAutoSaveCheck);
+    QTimer::singleShot(2000, &guardian, &deskmoor::GuardianController::runStartupAutoSaveCheck);
 
     if (isAutostart) {
         QTimer::singleShot(1500, []() {
-            desklock::MemoryTrimmer::trimWorkingSet();
+            deskmoor::MemoryTrimmer::trimWorkingSet();
         });
     } else {
         ensureAndShowMainWindow(true);

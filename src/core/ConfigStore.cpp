@@ -16,7 +16,7 @@
 
 #include <algorithm>
 
-namespace desklock {
+namespace deskmoor {
 
 namespace {
 
@@ -207,7 +207,7 @@ bool probeWritableDirectory(const QString& dirPath) {
     if (!dir.exists() && !dir.mkpath(QStringLiteral("."))) {
         return false;
     }
-    const QString probeFile = dir.filePath(QStringLiteral(".desklock_write_probe_%1.tmp")
+    const QString probeFile = dir.filePath(QStringLiteral(".deskmoor_write_probe_%1.tmp")
                                                .arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
     QFile f(probeFile);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
@@ -313,6 +313,19 @@ QString ConfigStore::defaultConfigPath() {
     return QDir(base).filePath(QStringLiteral("config.json"));
 }
 
+QString ConfigStore::legacyConfigPathFor(const QString& targetConfigPath) {
+    const QFileInfo fi(targetConfigPath);
+    const QDir parentDir = fi.dir();
+    if (parentDir.dirName().compare(QStringLiteral("DeskMoor"), Qt::CaseInsensitive) != 0) {
+        return QString();
+    }
+    QDir rootDir = parentDir;
+    if (!rootDir.cdUp()) {
+        return QString();
+    }
+    return QDir(rootDir.filePath(QStringLiteral("DeskLock"))).filePath(fi.fileName());
+}
+
 QString ConfigStore::defaultExportDirectory(const QString& appDirOverride) {
     const QString appDir = !appDirOverride.trimmed().isEmpty()
         ? QDir::cleanPath(appDirOverride.trimmed())
@@ -327,7 +340,7 @@ QString ConfigStore::defaultExportDirectory(const QString& appDirOverride) {
 
     const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
     if (!docs.isEmpty()) {
-        const QString candidate = QDir(docs).filePath(QStringLiteral("DeskLock/Exports"));
+        const QString candidate = QDir(docs).filePath(QStringLiteral("DeskMoor/Exports"));
         if (probeWritableDirectory(candidate)) {
             return QDir::toNativeSeparators(QDir::cleanPath(candidate));
         }
@@ -389,7 +402,7 @@ QString ConfigStore::buildResolutionExportFileName(const LayoutProfile& profile,
 
 QString ConfigStore::buildAllProfilesExportFileName(const DisplayTopology& currentTopo, const QDateTime& now) {
     QStringList parts;
-    parts << QStringLiteral("DeskLock_全部布局");
+    parts << QStringLiteral("DeskMoor_全部布局");
     if (currentTopo.isValid()) {
         const QString resSeg = normalizeResolutionSegment(
             currentTopo.readableLabel,
@@ -576,7 +589,7 @@ bool ConfigStore::exportToFile(const QString& filePath, QString& outError) const
     }
     QJsonObject root{
         {QStringLiteral("schemaVersion"), 1},
-        {QStringLiteral("app"), QStringLiteral("DeskLock")},
+        {QStringLiteral("app"), QStringLiteral("DeskMoor")},
         {QStringLiteral("exportKind"), QStringLiteral("full")},
         {QStringLiteral("settings"), settingsToJson(m_settings)},
         {QStringLiteral("profiles"), profArr}
@@ -602,7 +615,7 @@ bool ConfigStore::exportProfileToFile(const QString& profileIdOrFp, const QStrin
     profArr.append(profileToJson(*target));
     QJsonObject root{
         {QStringLiteral("schemaVersion"), 1},
-        {QStringLiteral("app"), QStringLiteral("DeskLock")},
+        {QStringLiteral("app"), QStringLiteral("DeskMoor")},
         {QStringLiteral("exportKind"), QStringLiteral("single")},
         {QStringLiteral("profiles"), profArr}
     };
@@ -653,7 +666,17 @@ bool ConfigStore::reload(QString& outError) {
 }
 
 bool ConfigStore::loadLocked(QString& outError) {
-    QFile f(m_configPath);
+    QString sourcePath = m_configPath;
+    bool migratedFromLegacy = false;
+    if (!QFile::exists(sourcePath)) {
+        const QString legacyPath = legacyConfigPathFor(m_configPath);
+        if (!legacyPath.isEmpty() && QFile::exists(legacyPath)) {
+            sourcePath = legacyPath;
+            migratedFromLegacy = true;
+        }
+    }
+
+    QFile f(sourcePath);
     if (!f.exists()) {
         m_settings = AppSettings{};
         m_profiles.clear();
@@ -681,6 +704,11 @@ bool ConfigStore::loadLocked(QString& outError) {
             m_profiles.append(p);
         }
     }
+
+    if (migratedFromLegacy) {
+        QString ignoredErr;
+        saveLocked(ignoredErr);
+    }
     return true;
 }
 
@@ -691,7 +719,7 @@ bool ConfigStore::saveLocked(QString& outError) const {
     }
     QJsonObject root{
         {QStringLiteral("schemaVersion"), 1},
-        {QStringLiteral("app"), QStringLiteral("DeskLock")},
+        {QStringLiteral("app"), QStringLiteral("DeskMoor")},
         {QStringLiteral("settings"), settingsToJson(m_settings)},
         {QStringLiteral("profiles"), profArr}
     };
@@ -699,4 +727,4 @@ bool ConfigStore::saveLocked(QString& outError) const {
     return writeAtomically(m_configPath, bytes, outError);
 }
 
-}  // namespace desklock
+}  // namespace deskmoor

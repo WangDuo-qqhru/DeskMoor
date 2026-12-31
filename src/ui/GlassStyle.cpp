@@ -15,13 +15,13 @@
 #include <QStyleHints>
 #include <QStyleOption>
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 namespace {
 
-class DeskLockLightStyle final : public QProxyStyle {
+class DeskMoorLightStyle final : public QProxyStyle {
 public:
-    explicit DeskLockLightStyle(QStyle* baseStyle)
+    explicit DeskMoorLightStyle(QStyle* baseStyle)
         : QProxyStyle(baseStyle) {}
 
     void drawPrimitive(PrimitiveElement element,
@@ -91,7 +91,7 @@ public:
 }  // namespace
 
 void applyGlobalLightStyle(QApplication& app) {
-    app.setStyle(new DeskLockLightStyle(QStyleFactory::create(QStringLiteral("Fusion"))));
+    app.setStyle(new DeskMoorLightStyle(QStyleFactory::create(QStringLiteral("Fusion"))));
     if (auto* hints = QGuiApplication::styleHints()) {
         hints->setColorScheme(Qt::ColorScheme::Light);
     }
@@ -437,7 +437,7 @@ void applyDwmLightRoundedWindow(QWidget* window) {
     DwmSetWindowAttribute(hwnd, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &cornerPref, sizeof(cornerPref));
 }
 
-QIcon createDeskLockIcon(int size) {
+QIcon createDeskMoorIcon(int size) {
     if (size == 64) {
         static QIcon cached64;
         if (!cached64.isNull()) {
@@ -502,4 +502,4 @@ QIcon createDeskLockIcon(int size) {
     return QIcon(pm);
 }
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

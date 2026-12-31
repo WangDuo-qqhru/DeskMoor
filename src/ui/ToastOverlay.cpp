@@ -4,7 +4,7 @@
 #include <QPainter>
 #include <QPainterPath>
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 ToastOverlay::ToastOverlay(QWidget* parent)
     : QWidget(parent) {
@@ -49,4 +49,4 @@ void ToastOverlay::paintEvent(QPaintEvent*) {
     p.drawRoundedRect(r, 12, 12);
 }
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

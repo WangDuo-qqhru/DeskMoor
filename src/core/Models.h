@@ -5,7 +5,7 @@
 #include <QString>
 #include <QVector>
 
-namespace desklock {
+namespace deskmoor {
 
 enum class NewIconPolicy {
     AvoidOverlap = 0,
@@ -138,4 +138,4 @@ struct RestoreResult {
     QString errorMessage;
 };
 
-}  // namespace desklock
+}  // namespace deskmoor

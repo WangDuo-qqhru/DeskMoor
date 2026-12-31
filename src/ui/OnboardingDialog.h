@@ -7,13 +7,13 @@
 #include <QPushButton>
 #include <QStackedWidget>
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 class OnboardingDialog : public QDialog {
     Q_OBJECT
 
 public:
-    explicit OnboardingDialog(const desklock::HotkeyBindings& hotkeys, QWidget* parent = nullptr);
+    explicit OnboardingDialog(const deskmoor::HotkeyBindings& hotkeys, QWidget* parent = nullptr);
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
@@ -29,4 +29,4 @@ private:
     QPushButton* m_nextBtn = nullptr;
 };
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

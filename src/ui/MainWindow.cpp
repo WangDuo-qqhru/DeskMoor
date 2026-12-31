@@ -20,7 +20,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
-namespace desklock::ui {
+namespace deskmoor::ui {
 
 namespace {
 
@@ -150,18 +150,18 @@ public:
 
 }  // namespace
 
-MainWindow::MainWindow(desklock::ConfigStore& store,
-                       desklock::DesktopService& service,
-                       desklock::DisplayMonitor& monitor,
-                       desklock::GuardianController& guardian,
+MainWindow::MainWindow(deskmoor::ConfigStore& store,
+                       deskmoor::DesktopService& service,
+                       deskmoor::DisplayMonitor& monitor,
+                       deskmoor::GuardianController& guardian,
                        QWidget* parent)
     : QMainWindow(parent)
     , m_store(store)
     , m_service(service)
     , m_monitor(monitor)
     , m_guardian(guardian) {
-    setWindowTitle(QStringLiteral("DeskLock v%1 — 多分辨率桌面布局守护").arg(QStringLiteral(DESKLOCK_VERSION)));
-    setWindowIcon(createDeskLockIcon(64));
+    setWindowTitle(QStringLiteral("DeskMoor v%1 — 多分辨率桌面布局守护").arg(QStringLiteral(DESKMOOR_VERSION)));
+    setWindowIcon(createDeskMoorIcon(64));
     resize(1100, 680);
     setMinimumSize(920, 580);
 
@@ -177,16 +177,16 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     topLay->setSpacing(10);
 
     auto* brandIcon = new QLabel(topCard);
-    brandIcon->setPixmap(createDeskLockIcon(64).pixmap(36, 36));
+    brandIcon->setPixmap(createDeskMoorIcon(64).pixmap(36, 36));
     brandIcon->setFixedSize(36, 36);
 
     auto* brandCol = new QVBoxLayout();
     brandCol->setSpacing(5);
     auto* titleRow = new QHBoxLayout();
     titleRow->setSpacing(8);
-    auto* titleLbl = new QLabel(QStringLiteral("DeskLock 桌面布局守护"), topCard);
+    auto* titleLbl = new QLabel(QStringLiteral("DeskMoor 桌面布局守护"), topCard);
     titleLbl->setObjectName(QStringLiteral("TitleText"));
-    auto* verChip = new QLabel(QStringLiteral("v%1").arg(QStringLiteral(DESKLOCK_VERSION)), topCard);
+    auto* verChip = new QLabel(QStringLiteral("v%1").arg(QStringLiteral(DESKMOOR_VERSION)), topCard);
     verChip->setObjectName(QStringLiteral("VersionChip"));
     titleRow->addWidget(titleLbl);
     titleRow->addWidget(verChip);
@@ -482,7 +482,7 @@ void MainWindow::onProfilesUpdated(const QString& focusFingerprint) {
     refreshProfileList(focusFingerprint);
 }
 
-void MainWindow::onTopologyChanged(const desklock::DisplayTopology&) {
+void MainWindow::onTopologyChanged(const deskmoor::DisplayTopology&) {
     refreshTopBar();
     refreshProfileList();
 }
@@ -784,4 +784,4 @@ void MainWindow::checkAutoArrangeBanner() {
     }
 }
 
-}  // namespace desklock::ui
+}  // namespace deskmoor::ui

@@ -3,7 +3,7 @@
 
 #include <QCoreApplication>
 
-namespace desklock {
+namespace deskmoor {
 
 GuardianController::GuardianController(ConfigStore& store,
                                        DesktopService& service,
@@ -74,12 +74,12 @@ void GuardianController::saveCurrentLayout() {
     LayoutProfile saved;
     QString err;
     if (!m_service.saveCurrentLayout(topo, QString(), saved, err)) {
-        emit userFeedback(QStringLiteral("DeskLock 保存失败"),
+        emit userFeedback(QStringLiteral("DeskMoor 保存失败"),
                           QStringLiteral("保存失败：%1").arg(err), true, false);
         return;
     }
     emit profilesUpdated(saved.effectiveId());
-    emit userFeedback(QStringLiteral("DeskLock 已锁定当前布局"),
+    emit userFeedback(QStringLiteral("DeskMoor 已锁定当前布局"),
                       QStringLiteral("已锁定当前屏幕默认布局（共 %1 个图标）").arg(saved.icons.size()),
                       false, false);
 }
@@ -90,12 +90,12 @@ void GuardianController::saveCurrentAsCustomProfile(const QString& alias) {
     LayoutProfile saved;
     QString err;
     if (!m_service.saveCurrentAsCustom(topo, alias, saved, err)) {
-        emit userFeedback(QStringLiteral("DeskLock 另存失败"),
+        emit userFeedback(QStringLiteral("DeskMoor 另存失败"),
                           QStringLiteral("另存失败：%1").arg(err), true, false);
         return;
     }
     emit profilesUpdated(saved.effectiveId());
-    emit userFeedback(QStringLiteral("DeskLock 已另存自定义布局"),
+    emit userFeedback(QStringLiteral("DeskMoor 已另存自定义布局"),
                       QStringLiteral("已创建独立配置「%1」（共 %2 个图标）")
                           .arg(saved.alias)
                           .arg(saved.icons.size()),
@@ -109,12 +109,12 @@ void GuardianController::restoreLayout(const QString& profileIdOrFingerprint) {
 
     const RestoreResult res = m_service.restoreLayout(targetKey, topo);
     if (!res.success) {
-        emit userFeedback(QStringLiteral("DeskLock 恢复失败"),
+        emit userFeedback(QStringLiteral("DeskMoor 恢复失败"),
                           QStringLiteral("恢复失败：%1").arg(res.errorMessage), true, false);
         return;
     }
     emit undoAvailabilityChanged(m_service.canUndoLastRestore());
-    emit userFeedback(QStringLiteral("DeskLock 已恢复布局"),
+    emit userFeedback(QStringLiteral("DeskMoor 已恢复布局"),
                       QStringLiteral("已归位 %1 个图标（新增避让 %2 个）")
                           .arg(res.restoredCount)
                           .arg(res.placedNewCount),
@@ -125,11 +125,11 @@ void GuardianController::undoLastRestore() {
     m_watcher.pauseForGuard(8000);
     const RestoreResult res = m_service.undoLastRestore();
     if (!res.success) {
-        emit userFeedback(QStringLiteral("DeskLock 撤销提示"), res.errorMessage, true, false);
+        emit userFeedback(QStringLiteral("DeskMoor 撤销提示"), res.errorMessage, true, false);
         return;
     }
     emit undoAvailabilityChanged(m_service.canUndoLastRestore());
-    emit userFeedback(QStringLiteral("DeskLock 已撤销恢复"),
+    emit userFeedback(QStringLiteral("DeskMoor 已撤销恢复"),
                       QStringLiteral("已撤销恢复，还原 %1 个图标至此前位置").arg(res.restoredCount),
                       false, false);
 }
@@ -142,7 +142,7 @@ void GuardianController::rollbackSelectedProfile(const QString& profileIdOrFp) {
     LayoutProfile rolledBack;
     QString err;
     if (!m_store.rollbackProfileToPrevious(profileIdOrFp, rolledBack, err)) {
-        emit userFeedback(QStringLiteral("DeskLock 回退提示"), err, true, false);
+        emit userFeedback(QStringLiteral("DeskMoor 回退提示"), err, true, false);
         return;
     }
     emit profilesUpdated(rolledBack.effectiveId());
@@ -152,7 +152,7 @@ void GuardianController::rollbackSelectedProfile(const QString& profileIdOrFp) {
         const RestoreResult res = m_service.restoreLayout(rolledBack.effectiveId(), liveTopo);
         if (res.success) {
             emit undoAvailabilityChanged(m_service.canUndoLastRestore());
-            emit userFeedback(QStringLiteral("DeskLock 已回退上一版保存"),
+            emit userFeedback(QStringLiteral("DeskMoor 已回退上一版保存"),
                               QStringLiteral("已还原「%1」的上一版布局并归位 %2 个图标")
                                   .arg(rolledBack.alias.isEmpty() ? rolledBack.readableLabel : rolledBack.alias)
                                   .arg(res.restoredCount),
@@ -160,7 +160,7 @@ void GuardianController::rollbackSelectedProfile(const QString& profileIdOrFp) {
             return;
         }
     }
-    emit userFeedback(QStringLiteral("DeskLock 已回退上一版保存"),
+    emit userFeedback(QStringLiteral("DeskMoor 已回退上一版保存"),
                       QStringLiteral("已恢复「%1」的上一版布局记录")
                           .arg(rolledBack.alias.isEmpty() ? rolledBack.readableLabel : rolledBack.alias),
                       false, false);
@@ -180,11 +180,11 @@ void GuardianController::setAutostartEnabled(bool enabled) {
     QString err;
     const QString exe = m_exePath.isEmpty() ? QCoreApplication::applicationFilePath() : m_exePath;
     if (!AutostartManager::setEnabled(enabled, exe, err)) {
-        emit userFeedback(QStringLiteral("DeskLock 自启设置失败"), err, true, false);
+        emit userFeedback(QStringLiteral("DeskMoor 自启设置失败"), err, true, false);
         return;
     }
     emit autostartChanged(enabled);
-    emit userFeedback(QStringLiteral("DeskLock 自启设置"),
+    emit userFeedback(QStringLiteral("DeskMoor 自启设置"),
                       enabled ? QStringLiteral("已开启开机静默自启") : QStringLiteral("已关闭开机自启"),
                       false, false);
 }
@@ -192,7 +192,7 @@ void GuardianController::setAutostartEnabled(bool enabled) {
 void GuardianController::applySettings(const AppSettings& newSettings, bool autostartEnabled) {
     QString err;
     if (!m_store.updateSettings(newSettings, err)) {
-        emit userFeedback(QStringLiteral("DeskLock 设置保存失败"), err, true, false);
+        emit userFeedback(QStringLiteral("DeskMoor 设置保存失败"), err, true, false);
         return;
     }
     m_monitor.setDebounceMs(newSettings.debounceMs);
@@ -211,9 +211,9 @@ void GuardianController::applySettings(const AppSettings& newSettings, bool auto
 
     emit settingsUpdated();
     if (!hkWarn.isEmpty()) {
-        emit userFeedback(QStringLiteral("DeskLock 快捷键提醒"), hkWarn.first(), true, false);
+        emit userFeedback(QStringLiteral("DeskMoor 快捷键提醒"), hkWarn.first(), true, false);
     } else {
-        emit userFeedback(QStringLiteral("DeskLock 设置已生效"),
+        emit userFeedback(QStringLiteral("DeskMoor 设置已生效"),
                           QStringLiteral("设置与快捷键已应用生效"), false, false);
     }
 }
@@ -240,7 +240,7 @@ void GuardianController::runStartupAutoSaveCheck() {
         const QString msg = QStringLiteral("已为当前屏幕 %1 自动保存初始布局（共 %2 个图标）")
                                 .arg(topo.readableLabel)
                                 .arg(saved.icons.size());
-        emit userFeedback(QStringLiteral("DeskLock 已自动保存初始布局"),
+        emit userFeedback(QStringLiteral("DeskMoor 已自动保存初始布局"),
                           msg, false, s.showToastNotifications);
     }
 }
@@ -292,7 +292,7 @@ void GuardianController::onTopologySettled(const DisplayTopology& topo) {
                     const QString msg = QStringLiteral("已切换至 %1，自动归位 %2 个桌面图标")
                                             .arg(topo.readableLabel)
                                             .arg(res.restoredCount);
-                    emit userFeedback(QStringLiteral("DeskLock 已自动恢复默认布局"),
+                    emit userFeedback(QStringLiteral("DeskMoor 已自动恢复默认布局"),
                                       msg, false, s.showToastNotifications);
                 }
             }
@@ -317,7 +317,7 @@ void GuardianController::onTopologySettled(const DisplayTopology& topo) {
             const QString msg = QStringLiteral("已按主屏规格借用「%1」归位 %2 个图标")
                                     .arg(fallbackProf->alias.isEmpty() ? fallbackProf->readableLabel : fallbackProf->alias)
                                     .arg(res.restoredCount);
-            emit userFeedback(QStringLiteral("DeskLock 已智能适配布局"),
+            emit userFeedback(QStringLiteral("DeskMoor 已智能适配布局"),
                               msg, false, s.showToastNotifications);
         }
     } else {
@@ -358,7 +358,7 @@ void GuardianController::onNewDisplaySettleTimeout() {
         const QString msg = QStringLiteral("已为新分辨率 %1 自动创建默认布局（共 %2 个图标）")
                                 .arg(liveTopo.readableLabel)
                                 .arg(saved.icons.size());
-        emit userFeedback(QStringLiteral("DeskLock 已创建新屏幕默认布局"),
+        emit userFeedback(QStringLiteral("DeskMoor 已创建新屏幕默认布局"),
                           msg, false, s.showToastNotifications);
     }
 }
@@ -404,7 +404,7 @@ void GuardianController::onSessionResumedOrUnlocked() {
             m_watcher.pauseForGuard(15000);
             const RestoreResult res = m_service.restoreLayout(defProf->effectiveId(), liveTopo);
             if (res.success && s.showToastNotifications) {
-                emit userFeedback(QStringLiteral("DeskLock 唤醒巡检归位"),
+                emit userFeedback(QStringLiteral("DeskMoor 唤醒巡检归位"),
                                   QStringLiteral("检测到息屏/锁屏后图标移位，已自动归位 %1 个图标").arg(res.restoredCount),
                                   false, true);
             }
@@ -458,9 +458,9 @@ void GuardianController::onDesktopChangeSettled() {
         const QString msg = QStringLiteral("检测到小幅图标变动，已自动更新默认布局「%1」（共 %2 个图标）")
                                 .arg(saved.alias.isEmpty() ? saved.readableLabel : saved.alias)
                                 .arg(saved.icons.size());
-        emit userFeedback(QStringLiteral("DeskLock 已自动更新默认布局"),
+        emit userFeedback(QStringLiteral("DeskMoor 已自动更新默认布局"),
                           msg, false, s.showToastNotifications);
     }
 }
 
-}  // namespace desklock
+}  // namespace deskmoor

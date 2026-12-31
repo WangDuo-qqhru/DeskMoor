@@ -25,14 +25,14 @@ function Resolve-ToolPath {
     return $null
 }
 
-$QtPrefix = Resolve-ToolPath -EnvValue $(if ($env:DESKLOCK_QT_PREFIX) { $env:DESKLOCK_QT_PREFIX } else { $env:QT_PREFIX }) `
+$QtPrefix = Resolve-ToolPath -EnvValue $(if ($env:DESKMOOR_QT_PREFIX) { $env:DESKMOOR_QT_PREFIX } else { $env:QT_PREFIX }) `
     -Candidates @('E:\Tools\Qt\6.9.3\msvc2022_64', 'D:\Qt\6.9.3\msvc2022_64', 'C:\Qt\6.9.3\msvc2022_64') `
     -CommandName $null
 if (-not $QtPrefix) {
-    throw 'Qt 6 prefix not found. Set DESKLOCK_QT_PREFIX or QT_PREFIX.'
+    throw 'Qt 6 prefix not found. Set DESKMOOR_QT_PREFIX or QT_PREFIX.'
 }
 
-$MsvcSetup = Resolve-ToolPath -EnvValue $env:DESKLOCK_MSVC_SETUP `
+$MsvcSetup = Resolve-ToolPath -EnvValue $env:DESKMOOR_MSVC_SETUP `
     -Candidates @('E:\Tools\msvc\setup_x64.bat') `
     -CommandName $null
 if ($MsvcSetup) {
@@ -48,12 +48,12 @@ if ($MsvcSetup) {
         }
     }
 } elseif (-not (Get-Command cl.exe -ErrorAction SilentlyContinue)) {
-    throw 'MSVC compiler not found. Set DESKLOCK_MSVC_SETUP or launch from Developer Shell.'
+    throw 'MSVC compiler not found. Set DESKMOOR_MSVC_SETUP or launch from Developer Shell.'
 }
 
 $extraPaths = @(
-    $env:DESKLOCK_CMAKE_BIN,
-    $env:DESKLOCK_NINJA_BIN,
+    $env:DESKMOOR_CMAKE_BIN,
+    $env:DESKMOOR_NINJA_BIN,
     'E:\Tools\cmake\bin',
     'E:\Tools\ninja',
     "$QtPrefix\bin"
@@ -91,13 +91,13 @@ if (Test-Path $DistDir) {
 }
 New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
 
-$mainExe = Join-Path $BuildDir 'DeskLock.exe'
+$mainExe = Join-Path $BuildDir 'DeskMoor.exe'
 if (-not (Test-Path $mainExe)) {
     throw "Build output missing: $mainExe"
 }
 Copy-Item $mainExe $DistDir -Force
 
-& "$QtPrefix\bin\windeployqt.exe" --release --no-translations --compiler-runtime --no-system-d3d-compiler --no-opengl-sw --no-quick-import --dir $DistDir (Join-Path $DistDir 'DeskLock.exe')
+& "$QtPrefix\bin\windeployqt.exe" --release --no-translations --compiler-runtime --no-system-d3d-compiler --no-opengl-sw --no-quick-import --dir $DistDir (Join-Path $DistDir 'DeskMoor.exe')
 if ($LASTEXITCODE -ne 0) {
     throw "windeployqt failed (exit $LASTEXITCODE)"
 }

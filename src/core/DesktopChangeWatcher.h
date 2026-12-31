@@ -7,7 +7,7 @@
 
 #include <windows.h>
 
-namespace desklock {
+namespace deskmoor {
 
 class DesktopChangeWatcher : public QObject {
     Q_OBJECT
@@ -57,4 +57,4 @@ private:
     static DesktopChangeWatcher* s_instance;
 };
 
-}  // namespace desklock
+}  // namespace deskmoor

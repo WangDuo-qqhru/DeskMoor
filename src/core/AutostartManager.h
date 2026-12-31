@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace desklock {
+namespace deskmoor {
 
 class AutostartManager {
 public:
@@ -11,4 +11,4 @@ public:
     static void repairPathIfEnabled(const QString& currentExePath);
 };
 
-}  // namespace desklock
+}  // namespace deskmoor
