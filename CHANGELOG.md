@@ -5,6 +5,20 @@ All notable changes to **DeskLock** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.1] - 2026-12-31
+
+### Added
+- **按分辨率自动命名导出与专用 `Exports` 文件夹**：
+  - 导出配置时自动生成规范化的分辨率文件名（如 `3840x2160@150%+1920x1080@100%_扩展_20261231_165510.json`、`1920x1080@100%_单屏_20261231_165510.json`），支持「导出当前选中布局」「导出全部布局备份」及「打开导出文件夹」。
+  - 默认自动使用程序安装目录下的专用 `Exports` 文件夹（如不可写则回退到 `Documents\DeskLock\Exports` 或配置目录），与程序 DLL 完全隔离，并可在「设置 → 配置导出专用文件夹」中自定义路径或一键恢复默认。
+
+### Improved
+- **全面优化通透浅色 UI 与高 DPI 视觉细节**：
+  - 修复高 DPI 下左侧「另存 / 导入 / 导出」按钮文字裁切问题，改为独立等宽工具栏行与对称菜单按钮。
+  - 引入自定义矢量 `DeskLockLightStyle`（`QProxyStyle`），彻底修复勾选框无白色对勾 ✓、下拉框无向下箭头 ⌄ 的问题。
+  - 左侧布局列表升级为三行自定义卡片代理（完整换行标题、彩色类型/数量胶囊、分辨率详情），零省略号截断。
+  - 右侧新增胶囊分段切换器与分层主/次/辅助操作按钮，微缩图升级扩展双屏虚线分区、网格参考线、文件夹折耳/文件折角造型及不遮挡桌面图标的任务栏内嵌图例。
+
 ## [1.3.0] - 2026-12-31
 
 ### Added

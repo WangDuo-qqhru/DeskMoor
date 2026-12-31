@@ -1,11 +1,16 @@
 #include "SettingsDialog.h"
 #include "GlassStyle.h"
+#include "core/ConfigStore.h"
 #include "core/HotkeyManager.h"
 
+#include <QDesktopServices>
+#include <QDir>
+#include <QFileDialog>
 #include <QFocusEvent>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QStyle>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace desklock::ui {
@@ -110,9 +115,10 @@ SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
                                QWidget* parent)
     : QDialog(parent)
     , m_savedSettings(currentSettings)
-    , m_savedAutostart(currentAutostart) {
+    , m_savedAutostart(currentAutostart)
+    , m_draftExportDir(currentSettings.exportDirectory.trimmed()) {
     setWindowTitle(QStringLiteral("DeskLock 设置与快捷键"));
-    setMinimumSize(600, 620);
+    setMinimumSize(620, 670);
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
 
     auto* root = new QVBoxLayout(this);
@@ -177,6 +183,29 @@ SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
     m_chkAutostart = new QCheckBox(QStringLiteral("开机自动启动（以 --autostart 静默驻留托盘，不弹窗打扰）"), genCard);
     m_chkAutostart->setChecked(m_savedAutostart);
     genLay->addWidget(m_chkAutostart);
+
+    auto* rowExportDir = new QHBoxLayout();
+    rowExportDir->setSpacing(6);
+    rowExportDir->addWidget(new QLabel(QStringLiteral("配置导出专用文件夹："), genCard));
+    m_exportDirEdit = new QLineEdit(genCard);
+    m_exportDirEdit->setObjectName(QStringLiteral("ExportDirEdit"));
+    m_exportDirEdit->setReadOnly(true);
+    m_exportDirEdit->setText(desklock::ConfigStore::resolveExportDirectory(m_savedSettings));
+    auto* btnBrowseDir = new QPushButton(QStringLiteral("更改..."), genCard);
+    auto* btnOpenDir = new QPushButton(QStringLiteral("打开"), genCard);
+    auto* btnResetDir = new QPushButton(QStringLiteral("默认"), genCard);
+    btnBrowseDir->setObjectName(QStringLiteral("ToolBtn"));
+    btnOpenDir->setObjectName(QStringLiteral("ToolBtn"));
+    btnResetDir->setObjectName(QStringLiteral("ToolBtn"));
+    rowExportDir->addWidget(m_exportDirEdit, 1);
+    rowExportDir->addWidget(btnBrowseDir);
+    rowExportDir->addWidget(btnOpenDir);
+    rowExportDir->addWidget(btnResetDir);
+    genLay->addLayout(rowExportDir);
+
+    connect(btnBrowseDir, &QPushButton::clicked, this, &SettingsDialog::onBrowseExportDir);
+    connect(btnOpenDir, &QPushButton::clicked, this, &SettingsDialog::onOpenExportDir);
+    connect(btnResetDir, &QPushButton::clicked, this, &SettingsDialog::onResetExportDir);
 
     root->addWidget(genCard);
 
@@ -284,6 +313,7 @@ desklock::AppSettings SettingsDialog::gatherDraftSettings() const {
     s.newIconPolicy = static_cast<desklock::NewIconPolicy>(m_cmbNewIcon->currentData().toInt());
     s.closeToTray = m_chkCloseToTray->isChecked();
     s.showToastNotifications = m_chkToast->isChecked();
+    s.exportDirectory = m_draftExportDir;
     s.hotkeys.saveLayout = m_hkSave->text().trimmed();
     s.hotkeys.restoreLayout = m_hkRestore->text().trimmed();
     s.hotkeys.toggleWindow = m_hkToggle->text().trimmed();
@@ -326,6 +356,31 @@ void SettingsDialog::onResetAllDefaults() {
     m_hkSave->setHotkeyText(defs.saveLayout);
     m_hkRestore->setHotkeyText(defs.restoreLayout);
     m_hkToggle->setHotkeyText(defs.toggleWindow);
+}
+
+void SettingsDialog::onBrowseExportDir() {
+    const QString startDir = m_exportDirEdit->text().trimmed();
+    const QString picked = QFileDialog::getExistingDirectory(this, QStringLiteral("选择配置导出专用文件夹"), startDir);
+    if (picked.isEmpty()) {
+        return;
+    }
+    m_draftExportDir = QDir::toNativeSeparators(QDir::cleanPath(picked));
+    m_exportDirEdit->setText(m_draftExportDir);
+    evaluateDirtyState();
+}
+
+void SettingsDialog::onOpenExportDir() {
+    const QString dirPath = m_exportDirEdit->text().trimmed();
+    QString err;
+    if (desklock::ConfigStore::ensureExportDirectory(dirPath, err)) {
+        QDesktopServices::openUrl(QUrl::fromLocalFile(dirPath));
+    }
+}
+
+void SettingsDialog::onResetExportDir() {
+    m_draftExportDir.clear();
+    m_exportDirEdit->setText(desklock::ConfigStore::defaultExportDirectory());
+    evaluateDirtyState();
 }
 
 void SettingsDialog::onApplyClicked() {

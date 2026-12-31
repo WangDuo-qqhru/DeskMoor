@@ -2,6 +2,7 @@
 
 #include "Models.h"
 
+#include <QDateTime>
 #include <QString>
 #include <QVector>
 
@@ -15,6 +16,14 @@ public:
     explicit ConfigStore(const QString& configPath = QString());
 
     static QString defaultConfigPath();
+    static QString defaultExportDirectory(const QString& appDirOverride = QString());
+    static QString resolveExportDirectory(const AppSettings& settings,
+                                          const QString& appDirOverride = QString());
+    static bool ensureExportDirectory(const QString& dirPath, QString& outError);
+    static QString buildResolutionExportFileName(const LayoutProfile& profile,
+                                                 const QDateTime& now = QDateTime::currentDateTime());
+    static QString buildAllProfilesExportFileName(const DisplayTopology& currentTopo,
+                                                  const QDateTime& now = QDateTime::currentDateTime());
     QString configPath() const { return m_configPath; }
 
     AppSettings settings() const;
@@ -35,6 +44,7 @@ public:
     bool removeProfile(const QString& profileIdOrFp, QString& outError);
 
     bool exportToFile(const QString& filePath, QString& outError) const;
+    bool exportProfileToFile(const QString& profileIdOrFp, const QString& filePath, QString& outError) const;
     bool importFromFile(const QString& filePath, int& outImportedCount, QString& outError);
 
     bool reload(QString& outError);

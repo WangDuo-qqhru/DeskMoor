@@ -32,11 +32,15 @@ private:
         desklock::DesktopIconItem icon;
     };
 
+    QRectF computeLogicalSceneRect() const;
     QRectF computeCanvasRect() const;
     void rebuildTiles();
 
     std::optional<desklock::LayoutProfile> m_profile;
     bool m_isLiveMatch = false;
+    QRectF m_sceneRect;
+    QRectF m_primarySceneRect;
+    bool m_hasExtendedIcons = false;
     QVector<RenderedTile> m_tiles;
     int m_hoverIndex = -1;
 };

@@ -53,6 +53,9 @@ private slots:
     void evaluateDirtyState();
     void onSearchTextChanged(const QString& text);
     void onResetAllDefaults();
+    void onBrowseExportDir();
+    void onOpenExportDir();
+    void onResetExportDir();
     void onApplyClicked();
 
 private:
@@ -60,6 +63,7 @@ private:
 
     desklock::AppSettings m_savedSettings;
     bool m_savedAutostart = false;
+    QString m_draftExportDir;
 
     QCheckBox* m_chkAutoRestore = nullptr;
     QCheckBox* m_chkAutoSaveNewDisplay = nullptr;
@@ -69,6 +73,7 @@ private:
     QCheckBox* m_chkCloseToTray = nullptr;
     QCheckBox* m_chkToast = nullptr;
     QCheckBox* m_chkAutostart = nullptr;
+    QLineEdit* m_exportDirEdit = nullptr;
 
     QLineEdit* m_searchEdit = nullptr;
     QWidget* m_rowSave = nullptr;

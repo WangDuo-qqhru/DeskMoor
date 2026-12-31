@@ -2,12 +2,15 @@
 
 #include <windows.h>
 
+#include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QRegularExpression>
 #include <QStandardPaths>
 #include <QUuid>
 
@@ -135,6 +138,7 @@ QJsonObject settingsToJson(const AppSettings& s) {
         {QStringLiteral("closeToTray"), s.closeToTray},
         {QStringLiteral("showToastNotifications"), s.showToastNotifications},
         {QStringLiteral("onboardingCompleted"), s.onboardingCompleted},
+        {QStringLiteral("exportDirectory"), s.exportDirectory},
         {QStringLiteral("hotkeys"), QJsonObject{
             {QStringLiteral("saveLayout"), s.hotkeys.saveLayout},
             {QStringLiteral("restoreLayout"), s.hotkeys.restoreLayout},
@@ -173,6 +177,9 @@ AppSettings jsonToSettings(const QJsonObject& obj) {
     if (obj.contains(QStringLiteral("onboardingCompleted"))) {
         s.onboardingCompleted = obj.value(QStringLiteral("onboardingCompleted")).toBool(false);
     }
+    if (obj.contains(QStringLiteral("exportDirectory"))) {
+        s.exportDirectory = obj.value(QStringLiteral("exportDirectory")).toString().trimmed();
+    }
     const QJsonObject hk = obj.value(QStringLiteral("hotkeys")).toObject();
     if (!hk.isEmpty()) {
         const QString saveKey = hk.value(QStringLiteral("saveLayout")).toString().trimmed();
@@ -183,6 +190,85 @@ AppSettings jsonToSettings(const QJsonObject& obj) {
         if (!toggleKey.isEmpty()) s.hotkeys.toggleWindow = toggleKey;
     }
     return s;
+}
+
+bool isProtectedSystemDir(const QString& dirPath) {
+    const QString norm = QDir::cleanPath(dirPath).toLower();
+    return norm.contains(QStringLiteral("/program files"))
+        || norm.contains(QStringLiteral("/windows/"))
+        || norm.endsWith(QStringLiteral("/windows"));
+}
+
+bool probeWritableDirectory(const QString& dirPath) {
+    if (dirPath.trimmed().isEmpty()) {
+        return false;
+    }
+    QDir dir(dirPath);
+    if (!dir.exists() && !dir.mkpath(QStringLiteral("."))) {
+        return false;
+    }
+    const QString probeFile = dir.filePath(QStringLiteral(".desklock_write_probe_%1.tmp")
+                                               .arg(QUuid::createUuid().toString(QUuid::WithoutBraces)));
+    QFile f(probeFile);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        return false;
+    }
+    f.close();
+    QFile::remove(probeFile);
+    return true;
+}
+
+QString sanitizeFileNameSegment(const QString& raw, int maxLen = 64) {
+    QString s = raw.trimmed();
+    s.replace(QRegularExpression(QStringLiteral("[\\\\/:*?\"<>|\\r\\n\\t]+")), QStringLiteral("_"));
+    s.replace(QRegularExpression(QStringLiteral("\\s+")), QStringLiteral("_"));
+    s.replace(QRegularExpression(QStringLiteral("_+")), QStringLiteral("_"));
+    while (s.startsWith(QLatin1Char('_')) || s.startsWith(QLatin1Char('.'))) {
+        s.remove(0, 1);
+    }
+    while (s.endsWith(QLatin1Char('_')) || s.endsWith(QLatin1Char('.'))) {
+        s.chop(1);
+    }
+    if (maxLen > 0 && s.size() > maxLen) {
+        s = s.left(maxLen);
+        while (s.endsWith(QLatin1Char('_'))) {
+            s.chop(1);
+        }
+    }
+    return s;
+}
+
+QString normalizeResolutionSegment(const QString& readableLabel,
+                                   int primaryWidth,
+                                   int primaryHeight,
+                                   int primaryDpi,
+                                   QString* outModeTag = nullptr) {
+    QString label = readableLabel.trimmed();
+    QString modeTag;
+    if (label.startsWith(QStringLiteral("[单屏]"))) {
+        modeTag = QStringLiteral("单屏");
+        label = label.mid(4).trimmed();
+    } else if (label.startsWith(QStringLiteral("[扩展]"))) {
+        modeTag = QStringLiteral("扩展");
+        label = label.mid(4).trimmed();
+    } else if (label.startsWith(QStringLiteral("[复制]"))) {
+        modeTag = QStringLiteral("复制");
+        label = label.mid(4).trimmed();
+    }
+    if (outModeTag) {
+        *outModeTag = modeTag;
+    }
+
+    if (label.isEmpty() && primaryWidth > 0 && primaryHeight > 0) {
+        const int pct = qRound(static_cast<double>(primaryDpi > 0 ? primaryDpi : 96) * 100.0 / 96.0);
+        label = QStringLiteral("%1x%2@%3%").arg(primaryWidth).arg(primaryHeight).arg(pct);
+    }
+
+    label.replace(QChar(0x00D7), QLatin1Char('x'));
+    label.replace(QStringLiteral(" + "), QStringLiteral("+"));
+    label.replace(QRegularExpression(QStringLiteral("\\s*\\((\\d+%)\\)")), QStringLiteral("@\\1"));
+    label.replace(QLatin1Char(' '), QLatin1Char('_'));
+    return sanitizeFileNameSegment(label, 80);
 }
 
 bool writeAtomically(const QString& targetPath, const QByteArray& data, QString& outError) {
@@ -225,6 +311,98 @@ QString ConfigStore::defaultConfigPath() {
         base = QDir::currentPath();
     }
     return QDir(base).filePath(QStringLiteral("config.json"));
+}
+
+QString ConfigStore::defaultExportDirectory(const QString& appDirOverride) {
+    const QString appDir = !appDirOverride.trimmed().isEmpty()
+        ? QDir::cleanPath(appDirOverride.trimmed())
+        : (QCoreApplication::instance() ? QCoreApplication::applicationDirPath() : QString());
+
+    if (!appDir.isEmpty() && !isProtectedSystemDir(appDir)) {
+        const QString candidate = QDir(appDir).filePath(QStringLiteral("Exports"));
+        if (probeWritableDirectory(candidate)) {
+            return QDir::toNativeSeparators(QDir::cleanPath(candidate));
+        }
+    }
+
+    const QString docs = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    if (!docs.isEmpty()) {
+        const QString candidate = QDir(docs).filePath(QStringLiteral("DeskLock/Exports"));
+        if (probeWritableDirectory(candidate)) {
+            return QDir::toNativeSeparators(QDir::cleanPath(candidate));
+        }
+    }
+
+    const QString fallback = QFileInfo(defaultConfigPath()).dir().filePath(QStringLiteral("Exports"));
+    return QDir::toNativeSeparators(QDir::cleanPath(fallback));
+}
+
+QString ConfigStore::resolveExportDirectory(const AppSettings& settings, const QString& appDirOverride) {
+    const QString custom = settings.exportDirectory.trimmed();
+    if (!custom.isEmpty()) {
+        return QDir::toNativeSeparators(QDir::cleanPath(custom));
+    }
+    return defaultExportDirectory(appDirOverride);
+}
+
+bool ConfigStore::ensureExportDirectory(const QString& dirPath, QString& outError) {
+    const QString trimmed = dirPath.trimmed();
+    if (trimmed.isEmpty()) {
+        outError = QStringLiteral("导出目录路径为空");
+        return false;
+    }
+    QDir dir(trimmed);
+    if (!dir.exists() && !dir.mkpath(QStringLiteral("."))) {
+        outError = QStringLiteral("无法创建导出目录: %1").arg(QDir::toNativeSeparators(trimmed));
+        return false;
+    }
+    return true;
+}
+
+QString ConfigStore::buildResolutionExportFileName(const LayoutProfile& profile, const QDateTime& now) {
+    QString modeTag;
+    QString resSeg = normalizeResolutionSegment(
+        profile.readableLabel,
+        profile.primaryWidth,
+        profile.primaryHeight,
+        profile.primaryDpi,
+        &modeTag);
+    if (resSeg.isEmpty()) {
+        resSeg = QStringLiteral("未知分辨率");
+    }
+
+    QStringList parts;
+    parts << resSeg;
+    if (!modeTag.isEmpty()) {
+        parts << modeTag;
+    }
+    if (profile.isCustom) {
+        const QString cleanAlias = sanitizeFileNameSegment(profile.alias, 24);
+        if (!cleanAlias.isEmpty() && cleanAlias != resSeg) {
+            parts << cleanAlias;
+        }
+    }
+    const QDateTime stamp = now.isValid() ? now : QDateTime::currentDateTime();
+    parts << stamp.toString(QStringLiteral("yyyyMMdd_HHmmss"));
+    return parts.join(QLatin1Char('_')) + QStringLiteral(".json");
+}
+
+QString ConfigStore::buildAllProfilesExportFileName(const DisplayTopology& currentTopo, const QDateTime& now) {
+    QStringList parts;
+    parts << QStringLiteral("DeskLock_全部布局");
+    if (currentTopo.isValid()) {
+        const QString resSeg = normalizeResolutionSegment(
+            currentTopo.readableLabel,
+            currentTopo.primaryWidth,
+            currentTopo.primaryHeight,
+            currentTopo.primaryDpi);
+        if (!resSeg.isEmpty()) {
+            parts << resSeg;
+        }
+    }
+    const QDateTime stamp = now.isValid() ? now : QDateTime::currentDateTime();
+    parts << stamp.toString(QStringLiteral("yyyyMMdd_HHmmss"));
+    return parts.join(QLatin1Char('_')) + QStringLiteral(".json");
 }
 
 ConfigStore::ConfigStore(const QString& configPath)
@@ -399,7 +577,33 @@ bool ConfigStore::exportToFile(const QString& filePath, QString& outError) const
     QJsonObject root{
         {QStringLiteral("schemaVersion"), 1},
         {QStringLiteral("app"), QStringLiteral("DeskLock")},
+        {QStringLiteral("exportKind"), QStringLiteral("full")},
         {QStringLiteral("settings"), settingsToJson(m_settings)},
+        {QStringLiteral("profiles"), profArr}
+    };
+    const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    return writeAtomically(filePath, bytes, outError);
+}
+
+bool ConfigStore::exportProfileToFile(const QString& profileIdOrFp, const QString& filePath, QString& outError) const {
+    std::shared_lock lock(m_mutex);
+    const LayoutProfile* target = nullptr;
+    for (const auto& p : m_profiles) {
+        if (matchesProfileKey(p, profileIdOrFp)) {
+            target = &p;
+            break;
+        }
+    }
+    if (!target) {
+        outError = QStringLiteral("未找到要导出的目标布局档");
+        return false;
+    }
+    QJsonArray profArr;
+    profArr.append(profileToJson(*target));
+    QJsonObject root{
+        {QStringLiteral("schemaVersion"), 1},
+        {QStringLiteral("app"), QStringLiteral("DeskLock")},
+        {QStringLiteral("exportKind"), QStringLiteral("single")},
         {QStringLiteral("profiles"), profArr}
     };
     const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Indented);

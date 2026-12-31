@@ -797,6 +797,122 @@ private slots:
         QVERIFY(!applyBtn->isEnabled());
         QVERIFY(!dlg.grab().isNull());
     }
+
+    void testExportResolutionNamingAndDedicatedDir() {
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_export_XXXXXX"));
+        QVERIFY(dir.isValid());
+        const QString fakeAppDir = dir.filePath(QStringLiteral("AppBin"));
+        QVERIFY(QDir().mkpath(fakeAppDir));
+
+        const QString resolvedDefault = ConfigStore::defaultExportDirectory(fakeAppDir);
+        QCOMPARE(QDir::cleanPath(resolvedDefault), QDir::cleanPath(QDir(fakeAppDir).filePath(QStringLiteral("Exports"))));
+
+        AppSettings s;
+        QCOMPARE(QDir::cleanPath(ConfigStore::resolveExportDirectory(s, fakeAppDir)),
+                 QDir::cleanPath(QDir(fakeAppDir).filePath(QStringLiteral("Exports"))));
+
+        const QString customDir = dir.filePath(QStringLiteral("MyCustomExports"));
+        s.exportDirectory = customDir;
+        QCOMPARE(QDir::cleanPath(ConfigStore::resolveExportDirectory(s, fakeAppDir)),
+                 QDir::cleanPath(customDir));
+
+        const QDateTime fixedTime(QDate(2026, 12, 31), QTime(16, 55, 10));
+
+        LayoutProfile pSingle;
+        pSingle.isCustom = false;
+        pSingle.fingerprint = QStringLiteral("P_1920x1080@96");
+        pSingle.readableLabel = QStringLiteral("[单屏] 1920×1080 (100%)");
+        pSingle.primaryWidth = 1920;
+        pSingle.primaryHeight = 1080;
+        pSingle.primaryDpi = 96;
+        QCOMPARE(ConfigStore::buildResolutionExportFileName(pSingle, fixedTime),
+                 QStringLiteral("1920x1080@100%_单屏_20261231_165510.json"));
+
+        LayoutProfile pExtend;
+        pExtend.isCustom = true;
+        pExtend.profileId = QStringLiteral("custom::demo-01");
+        pExtend.fingerprint = QStringLiteral("P_3840x2160@144__S_1920x1080@96");
+        pExtend.alias = QStringLiteral("办公:4K/演示?配置");
+        pExtend.readableLabel = QStringLiteral("[扩展] 3840×2160 (150%) + 1920×1080 (100%)");
+        pExtend.primaryWidth = 3840;
+        pExtend.primaryHeight = 2160;
+        pExtend.primaryDpi = 144;
+        const QString extendName = ConfigStore::buildResolutionExportFileName(pExtend, fixedTime);
+        QVERIFY(extendName.startsWith(QStringLiteral("3840x2160@150%+1920x1080@100%_扩展_办公_4K_演示_配置_20261231_165510.json")));
+        QVERIFY(!extendName.contains(QLatin1Char(':')));
+        QVERIFY(!extendName.contains(QLatin1Char('?')));
+
+        // 验证单条导出与无损导入、exportDirectory 持久化
+        const QString cfgPath = dir.filePath(QStringLiteral("cfg.json"));
+        ConfigStore store(cfgPath);
+        QString err;
+        s.exportDirectory = customDir;
+        QVERIFY(store.updateSettings(s, err));
+
+        pSingle.icons = {{QStringLiteral("id1"), QStringLiteral("Doc"), false, QPoint(32, 32)}};
+        QVERIFY(store.upsertProfile(pSingle, err));
+        pExtend.icons = {{QStringLiteral("id2"), QStringLiteral("Work"), true, QPoint(64, 64)}};
+        QVERIFY(store.upsertProfile(pExtend, err));
+
+        const QString singleExportPath = dir.filePath(QStringLiteral("single.json"));
+        QVERIFY(store.exportProfileToFile(pSingle.effectiveId(), singleExportPath, err));
+
+        ConfigStore targetStore(dir.filePath(QStringLiteral("target.json")));
+        int importedCount = 0;
+        QVERIFY(targetStore.importFromFile(singleExportPath, importedCount, err));
+        QCOMPARE(importedCount, 1);
+        QCOMPARE(targetStore.profiles().size(), 1);
+        QVERIFY(targetStore.profiles().first().isCustom);
+
+        ConfigStore reloaded(cfgPath);
+        QCOMPARE(reloaded.settings().exportDirectory, customDir);
+    }
+
+    void testMainWindowLayoutButtonsNotClippedAndSettingsExportDir() {
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_ui_layout_XXXXXX"));
+        QVERIFY(dir.isValid());
+        ConfigStore store(dir.filePath(QStringLiteral("ui.json")));
+        auto mock = std::make_shared<MockDesktopBackend>();
+        mock->icons = {
+            {QStringLiteral("a"), QStringLiteral("FolderA"), true, QPoint(40, 40)},
+            {QStringLiteral("b"), QStringLiteral("SecB"), false, QPoint(4000, 60)}
+        };
+        DesktopService svc(store, mock, nullptr);
+        DisplayMonitor monitor(1500);
+        DesktopChangeWatcher watcher(6, false);
+        HotkeyManager hotkeys;
+        GuardianController guardian(store, svc, monitor, watcher, hotkeys);
+
+        desklock::ui::applyGlobalLightStyle(*qApp);
+
+        desklock::ui::MainWindow win(store, svc, monitor, guardian);
+        win.resize(920, 580);
+        win.show();
+        QCoreApplication::processEvents();
+
+        const auto toolBtns = win.findChildren<QPushButton*>(QStringLiteral("ToolBtn"));
+        QCOMPARE(toolBtns.size(), 3);
+        for (const QPushButton* btn : toolBtns) {
+            QVERIFY2(btn->width() >= btn->minimumSizeHint().width(),
+                     qPrintable(QStringLiteral("Button clipped: %1 width=%2 minHint=%3")
+                                    .arg(btn->text())
+                                    .arg(btn->width())
+                                    .arg(btn->minimumSizeHint().width())));
+        }
+
+        const auto segBtns = win.findChildren<QPushButton*>(QStringLiteral("SegBtn"));
+        QCOMPARE(segBtns.size(), 2);
+        QVERIFY(segBtns[0]->isChecked());
+        QVERIFY(!segBtns[1]->isChecked());
+        segBtns[1]->click();
+        QVERIFY(!segBtns[0]->isChecked());
+        QVERIFY(segBtns[1]->isChecked());
+
+        desklock::ui::SettingsDialog dlg(store.settings(), false);
+        auto* exportEdit = dlg.findChild<QLineEdit*>(QStringLiteral("ExportDirEdit"));
+        QVERIFY(exportEdit != nullptr);
+        QVERIFY(!exportEdit->text().trimmed().isEmpty());
+    }
 };
 
 QTEST_MAIN(DeskLockTests)

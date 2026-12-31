@@ -6,14 +6,149 @@
 
 #include <QCloseEvent>
 #include <QDateTime>
+#include <QDesktopServices>
+#include <QDir>
 #include <QFileDialog>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
+#include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
+#include <QStyledItemDelegate>
+#include <QUrl>
 #include <QVBoxLayout>
 
 namespace desklock::ui {
+
+namespace {
+
+enum ProfileItemRole {
+    RoleProfileId = Qt::UserRole,
+    RoleTitle = Qt::UserRole + 1,
+    RoleKindTag = Qt::UserRole + 2,
+    RoleMetaText = Qt::UserRole + 3,
+    RoleIsCustom = Qt::UserRole + 4,
+    RoleIsLiveDefault = Qt::UserRole + 5,
+    RoleIconCount = Qt::UserRole + 6
+};
+
+class ProfileCardDelegate final : public QStyledItemDelegate {
+public:
+    explicit ProfileCardDelegate(QObject* parent = nullptr)
+        : QStyledItemDelegate(parent) {}
+
+    QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+        const int availWidth = qMax(220, (option.rect.width() > 40 ? option.rect.width() : 330) - 28);
+        QFont titleFont = option.font;
+        titleFont.setPointSizeF(titleFont.pointSizeF() + 0.5);
+        titleFont.setWeight(QFont::DemiBold);
+
+        QFont metaFont = option.font;
+        metaFont.setPointSizeF(qMax(8.0, metaFont.pointSizeF() - 0.5));
+
+        const QString title = index.data(RoleTitle).toString();
+        const QString meta = index.data(RoleMetaText).toString();
+
+        const QFontMetrics tfm(titleFont);
+        const QFontMetrics mfm(metaFont);
+        const int titleH = tfm.boundingRect(QRect(0, 0, availWidth - 8, 1000), Qt::TextWordWrap, title).height();
+        const int badgeH = 22;
+        const int metaH = mfm.boundingRect(QRect(0, 0, availWidth - 8, 1000), Qt::TextWordWrap, meta).height();
+
+        const int totalH = 10 + titleH + 6 + badgeH + 5 + metaH + 12;
+        return QSize(availWidth, qMax(82, totalH));
+    }
+
+    void paint(QPainter* painter,
+               const QStyleOptionViewItem& option,
+               const QModelIndex& index) const override {
+        painter->save();
+        painter->setRenderHint(QPainter::Antialiasing, true);
+
+        const QRectF cardRect = QRectF(option.rect).adjusted(4, 3, -4, -3);
+        const bool selected = (option.state & QStyle::State_Selected);
+        const bool hovered = (option.state & QStyle::State_MouseOver);
+
+        QColor bg = selected ? QColor(232, 241, 255) : (hovered ? QColor(246, 250, 255) : QColor(255, 255, 255, 240));
+        QColor border = selected ? QColor(147, 197, 253) : (hovered ? QColor(203, 217, 236) : QColor(226, 234, 246));
+        painter->setBrush(bg);
+        painter->setPen(QPen(border, 1.0));
+        painter->drawRoundedRect(cardRect, 10, 10);
+
+        if (selected) {
+            painter->setPen(Qt::NoPen);
+            painter->setBrush(QColor(37, 99, 235));
+            painter->drawRoundedRect(QRectF(cardRect.left() + 1, cardRect.top() + 8, 3.5, cardRect.height() - 16), 2, 2);
+        }
+
+        const qreal leftPad = cardRect.left() + 12;
+        const qreal rightPad = cardRect.right() - 10;
+        const qreal textW = qMax(80.0, rightPad - leftPad);
+        qreal y = cardRect.top() + 9;
+
+        QFont titleFont = option.font;
+        titleFont.setPointSizeF(titleFont.pointSizeF() + 0.5);
+        titleFont.setWeight(QFont::DemiBold);
+        painter->setFont(titleFont);
+        painter->setPen(selected ? QColor(30, 58, 138) : QColor(15, 23, 42));
+
+        const QString title = index.data(RoleTitle).toString();
+        const QRectF titleBox(leftPad, y, textW, 200);
+        QRectF titleUsed;
+        painter->drawText(titleBox, Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap, title, &titleUsed);
+        y += titleUsed.height() + 6;
+
+        // 类型胶囊 + 图标数量胶囊
+        const bool isCustom = index.data(RoleIsCustom).toBool();
+        const bool isLive = index.data(RoleIsLiveDefault).toBool();
+        const QString kindTag = index.data(RoleKindTag).toString();
+        const int iconCount = index.data(RoleIconCount).toInt();
+
+        QFont badgeFont = option.font;
+        badgeFont.setPointSizeF(qMax(7.8, badgeFont.pointSizeF() - 1.0));
+        badgeFont.setWeight(QFont::DemiBold);
+        painter->setFont(badgeFont);
+        const QFontMetrics bfm(badgeFont);
+
+        QColor pillBg = isCustom ? QColor(245, 243, 255) : (isLive ? QColor(236, 253, 245) : QColor(241, 245, 249));
+        QColor pillBorder = isCustom ? QColor(221, 214, 254) : (isLive ? QColor(167, 243, 208) : QColor(203, 213, 225));
+        QColor pillText = isCustom ? QColor(109, 40, 217) : (isLive ? QColor(4, 120, 87) : QColor(71, 85, 105));
+
+        const int pillW = bfm.horizontalAdvance(kindTag) + 14;
+        const QRectF pillRect(leftPad, y, pillW, 20);
+        painter->setBrush(pillBg);
+        painter->setPen(QPen(pillBorder, 1.0));
+        painter->drawRoundedRect(pillRect, 6, 6);
+        painter->setPen(pillText);
+        painter->drawText(pillRect, Qt::AlignCenter, kindTag);
+
+        const QString countText = QStringLiteral("%1 个图标").arg(iconCount);
+        const int countW = bfm.horizontalAdvance(countText) + 12;
+        const QRectF countRect(pillRect.right() + 6, y, countW, 20);
+        painter->setBrush(QColor(248, 250, 252));
+        painter->setPen(QPen(QColor(226, 232, 240), 1.0));
+        painter->drawRoundedRect(countRect, 6, 6);
+        painter->setPen(QColor(71, 85, 105));
+        painter->drawText(countRect, Qt::AlignCenter, countText);
+
+        y += 24;
+
+        QFont metaFont = option.font;
+        metaFont.setPointSizeF(qMax(8.0, metaFont.pointSizeF() - 0.5));
+        painter->setFont(metaFont);
+        painter->setPen(QColor(100, 116, 139));
+        const QString meta = index.data(RoleMetaText).toString();
+        painter->drawText(QRectF(leftPad, y, textW, cardRect.bottom() - y - 4),
+                          Qt::AlignLeft | Qt::AlignTop | Qt::TextWordWrap,
+                          meta);
+
+        painter->restore();
+    }
+};
+
+}  // namespace
 
 MainWindow::MainWindow(desklock::ConfigStore& store,
                        desklock::DesktopService& service,
@@ -27,8 +162,8 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     , m_guardian(guardian) {
     setWindowTitle(QStringLiteral("DeskLock v%1 — 多分辨率桌面布局守护").arg(QStringLiteral(DESKLOCK_VERSION)));
     setWindowIcon(createDeskLockIcon(64));
-    resize(1040, 660);
-    setMinimumSize(860, 560);
+    resize(1100, 680);
+    setMinimumSize(920, 580);
 
     auto* central = new QWidget(this);
     auto* root = new QVBoxLayout(central);
@@ -41,17 +176,29 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     topLay->setContentsMargins(16, 12, 16, 12);
     topLay->setSpacing(10);
 
+    auto* brandIcon = new QLabel(topCard);
+    brandIcon->setPixmap(createDeskLockIcon(64).pixmap(36, 36));
+    brandIcon->setFixedSize(36, 36);
+
     auto* brandCol = new QVBoxLayout();
-    brandCol->setSpacing(2);
+    brandCol->setSpacing(5);
+    auto* titleRow = new QHBoxLayout();
+    titleRow->setSpacing(8);
     auto* titleLbl = new QLabel(QStringLiteral("DeskLock 桌面布局守护"), topCard);
     titleLbl->setObjectName(QStringLiteral("TitleText"));
+    auto* verChip = new QLabel(QStringLiteral("v%1").arg(QStringLiteral(DESKLOCK_VERSION)), topCard);
+    verChip->setObjectName(QStringLiteral("VersionChip"));
+    titleRow->addWidget(titleLbl);
+    titleRow->addWidget(verChip);
+    titleRow->addStretch();
+
     m_topoChip = new QLabel(topCard);
     m_topoChip->setObjectName(QStringLiteral("BadgeChip"));
-    brandCol->addWidget(titleLbl);
+    brandCol->addLayout(titleRow);
     brandCol->addWidget(m_topoChip);
 
     m_iconCountChip = new QLabel(topCard);
-    m_iconCountChip->setObjectName(QStringLiteral("MutedText"));
+    m_iconCountChip->setObjectName(QStringLiteral("IconCountChip"));
 
     m_statusChip = new QLabel(topCard);
     m_autoRestoreSwitch = new QCheckBox(QStringLiteral("切屏自动恢复"), topCard);
@@ -60,14 +207,15 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     auto* btnGuide = new QPushButton(QStringLiteral("使用引导"), topCard);
     auto* btnSettings = new QPushButton(QStringLiteral("设置"), topCard);
 
+    topLay->addWidget(brandIcon, 0, Qt::AlignVCenter);
     topLay->addLayout(brandCol);
-    topLay->addSpacing(8);
-    topLay->addWidget(m_iconCountChip);
+    topLay->addSpacing(6);
+    topLay->addWidget(m_iconCountChip, 0, Qt::AlignVCenter);
     topLay->addStretch();
-    topLay->addWidget(m_statusChip);
-    topLay->addWidget(m_autoRestoreSwitch);
-    topLay->addWidget(btnGuide);
-    topLay->addWidget(btnSettings);
+    topLay->addWidget(m_statusChip, 0, Qt::AlignVCenter);
+    topLay->addWidget(m_autoRestoreSwitch, 0, Qt::AlignVCenter);
+    topLay->addWidget(btnGuide, 0, Qt::AlignVCenter);
+    topLay->addWidget(btnSettings, 0, Qt::AlignVCenter);
     root->addWidget(topCard);
 
     m_autoArrangeBanner = new QFrame(central);
@@ -89,7 +237,7 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
 
     auto* leftCard = new QFrame(central);
     leftCard->setObjectName(QStringLiteral("GlassCard"));
-    leftCard->setFixedWidth(346);
+    leftCard->setFixedWidth(376);
     auto* leftLay = new QVBoxLayout(leftCard);
     leftLay->setContentsMargins(14, 14, 14, 14);
     leftLay->setSpacing(10);
@@ -97,31 +245,48 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     auto* leftHeader = new QHBoxLayout();
     auto* leftTitle = new QLabel(QStringLiteral("屏幕与自定义布局"), leftCard);
     leftTitle->setObjectName(QStringLiteral("SectionTitle"));
-    auto* btnSaveCustom = new QPushButton(QStringLiteral("另存"), leftCard);
-    btnSaveCustom->setToolTip(QStringLiteral("将当前桌面另存为一份独立的自定义布局，不与默认配置重合"));
-    auto* btnImport = new QPushButton(QStringLiteral("导入"), leftCard);
-    auto* btnExport = new QPushButton(QStringLiteral("导出"), leftCard);
-    btnSaveCustom->setMinimumWidth(52);
-    btnImport->setMinimumWidth(52);
-    btnExport->setMinimumWidth(52);
-    btnSaveCustom->setStyleSheet(QStringLiteral("padding: 6px 10px;"));
-    btnImport->setStyleSheet(QStringLiteral("padding: 6px 10px;"));
-    btnExport->setStyleSheet(QStringLiteral("padding: 6px 10px;"));
+    m_profileCountBadge = new QLabel(QStringLiteral("0 套"), leftCard);
+    m_profileCountBadge->setObjectName(QStringLiteral("CountBadge"));
     leftHeader->addWidget(leftTitle);
     leftHeader->addStretch();
-    leftHeader->addWidget(btnSaveCustom);
-    leftHeader->addWidget(btnImport);
-    leftHeader->addWidget(btnExport);
+    leftHeader->addWidget(m_profileCountBadge);
     leftLay->addLayout(leftHeader);
 
+    auto* leftTools = new QHBoxLayout();
+    leftTools->setSpacing(8);
+    m_btnSaveCustom = new QPushButton(QStringLiteral("另存为"), leftCard);
+    m_btnSaveCustom->setObjectName(QStringLiteral("ToolBtn"));
+    m_btnSaveCustom->setToolTip(QStringLiteral("将当前桌面另存为一份独立的自定义布局，不与默认配置重合"));
+    m_btnImport = new QPushButton(QStringLiteral("导入"), leftCard);
+    m_btnImport->setObjectName(QStringLiteral("ToolBtn"));
+    m_btnImport->setToolTip(QStringLiteral("从导出文件夹或指定 JSON 文件导入布局配置"));
+    m_btnExport = new QPushButton(QStringLiteral("导出 ▾"), leftCard);
+    m_btnExport->setObjectName(QStringLiteral("ToolBtn"));
+    m_btnExport->setToolTip(QStringLiteral("按当前分辨率自动命名并导出到专用导出文件夹"));
+
+    auto* exportMenu = new QMenu(m_btnExport);
+    m_actExportSelected = exportMenu->addAction(QStringLiteral("导出当前选中布局（按分辨率命名）"));
+    auto* actExportAll = exportMenu->addAction(QStringLiteral("导出全部布局备份"));
+    exportMenu->addSeparator();
+    auto* actOpenExports = exportMenu->addAction(QStringLiteral("打开导出文件夹"));
+    m_btnExport->setMenu(exportMenu);
+
+    leftTools->addWidget(m_btnSaveCustom, 1);
+    leftTools->addWidget(m_btnImport, 1);
+    leftTools->addWidget(m_btnExport, 1);
+    leftLay->addLayout(leftTools);
+
     m_profileList = new QListWidget(leftCard);
+    m_profileList->setItemDelegate(new ProfileCardDelegate(m_profileList));
     m_profileList->setTextElideMode(Qt::ElideNone);
     m_profileList->setWordWrap(true);
     m_profileList->setUniformItemSizes(false);
     m_profileList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_profileList->setSpacing(2);
     leftLay->addWidget(m_profileList, 1);
 
     auto* leftFoot = new QHBoxLayout();
+    leftFoot->setSpacing(8);
     m_btnRename = new QPushButton(QStringLiteral("重命名"), leftCard);
     m_btnDelete = new QPushButton(QStringLiteral("删除"), leftCard);
     m_btnDelete->setObjectName(QStringLiteral("DangerBtn"));
@@ -139,7 +304,7 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
 
     auto* rightHeader = new QHBoxLayout();
     auto* metaCol = new QVBoxLayout();
-    metaCol->setSpacing(2);
+    metaCol->setSpacing(3);
     m_previewTitle = new QLabel(QStringLiteral("布局微缩预览"), rightCard);
     m_previewTitle->setObjectName(QStringLiteral("SectionTitle"));
     m_previewMeta = new QLabel(rightCard);
@@ -147,15 +312,23 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     metaCol->addWidget(m_previewTitle);
     metaCol->addWidget(m_previewMeta);
 
-    m_btnModeMinimap = new QPushButton(QStringLiteral("微缩图"), rightCard);
-    m_btnModeTable = new QPushButton(QStringLiteral("坐标表"), rightCard);
+    auto* segBox = new QFrame(rightCard);
+    segBox->setObjectName(QStringLiteral("SegmentGroup"));
+    auto* segLay = new QHBoxLayout(segBox);
+    segLay->setContentsMargins(3, 3, 3, 3);
+    segLay->setSpacing(3);
+    m_btnModeMinimap = new QPushButton(QStringLiteral("微缩图"), segBox);
+    m_btnModeMinimap->setObjectName(QStringLiteral("SegBtn"));
+    m_btnModeTable = new QPushButton(QStringLiteral("坐标表"), segBox);
+    m_btnModeTable->setObjectName(QStringLiteral("SegBtn"));
     m_btnModeMinimap->setCheckable(true);
     m_btnModeTable->setCheckable(true);
     m_btnModeMinimap->setChecked(true);
+    segLay->addWidget(m_btnModeMinimap);
+    segLay->addWidget(m_btnModeTable);
 
     rightHeader->addLayout(metaCol, 1);
-    rightHeader->addWidget(m_btnModeMinimap);
-    rightHeader->addWidget(m_btnModeTable);
+    rightHeader->addWidget(segBox, 0, Qt::AlignVCenter);
     rightLay->addLayout(rightHeader);
 
     m_previewStack = new QStackedWidget(rightCard);
@@ -172,9 +345,11 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     rightLay->addWidget(m_previewStack, 1);
 
     auto* actionRow = new QHBoxLayout();
+    actionRow->setSpacing(8);
     m_btnSave = new QPushButton(QStringLiteral("保存当前布局"), rightCard);
     m_btnSave->setObjectName(QStringLiteral("PrimaryBtn"));
     m_btnRestore = new QPushButton(QStringLiteral("立即恢复此布局"), rightCard);
+    m_btnRestore->setObjectName(QStringLiteral("SecondaryPrimaryBtn"));
     m_btnUndo = new QPushButton(QStringLiteral("撤销上次恢复"), rightCard);
     m_btnUndo->setEnabled(m_service.canUndoLastRestore());
     m_btnRollbackSaved = new QPushButton(QStringLiteral("回退上一版保存"), rightCard);
@@ -183,9 +358,9 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
 
     actionRow->addWidget(m_btnSave);
     actionRow->addWidget(m_btnRestore);
+    actionRow->addStretch();
     actionRow->addWidget(m_btnUndo);
     actionRow->addWidget(m_btnRollbackSaved);
-    actionRow->addStretch();
     rightLay->addLayout(actionRow);
 
     body->addWidget(rightCard, 1);
@@ -221,9 +396,11 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     connect(m_profileList, &QListWidget::currentRowChanged, this, &MainWindow::onProfileSelectionChanged);
     connect(m_btnRename, &QPushButton::clicked, this, &MainWindow::onRenameSelectedProfile);
     connect(m_btnDelete, &QPushButton::clicked, this, &MainWindow::onDeleteSelectedProfile);
-    connect(btnSaveCustom, &QPushButton::clicked, this, &MainWindow::onSaveAsCustomProfile);
-    connect(btnImport, &QPushButton::clicked, this, &MainWindow::onImportProfiles);
-    connect(btnExport, &QPushButton::clicked, this, &MainWindow::onExportProfiles);
+    connect(m_btnSaveCustom, &QPushButton::clicked, this, &MainWindow::onSaveAsCustomProfile);
+    connect(m_btnImport, &QPushButton::clicked, this, &MainWindow::onImportProfiles);
+    connect(m_actExportSelected, &QAction::triggered, this, &MainWindow::onExportSelectedProfile);
+    connect(actExportAll, &QAction::triggered, this, &MainWindow::onExportAllProfiles);
+    connect(actOpenExports, &QAction::triggered, this, &MainWindow::onOpenExportDirectory);
 
     connect(m_btnSave, &QPushButton::clicked, &m_guardian, &GuardianController::saveCurrentLayout);
     connect(m_btnRestore, &QPushButton::clicked, this, &MainWindow::onRestoreClicked);
@@ -377,26 +554,82 @@ void MainWindow::onSaveAsCustomProfile() {
     m_guardian.saveCurrentAsCustomProfile(alias.trimmed());
 }
 
-void MainWindow::onExportProfiles() {
-    const QString path = QFileDialog::getSaveFileName(this, QStringLiteral("导出布局配置"), QStringLiteral("desklock-backup.json"), QStringLiteral("JSON (*.json)"));
+void MainWindow::onExportSelectedProfile() {
+    auto* item = m_profileList->currentItem();
+    if (!item) {
+        onExportAllProfiles();
+        return;
+    }
+    const QString pid = item->data(RoleProfileId).toString();
+    const auto prof = m_store.profileById(pid);
+    if (!prof.has_value()) {
+        m_toast->showMessage(QStringLiteral("未找到选中的布局配置"), true);
+        return;
+    }
+
+    const QString exportDir = ConfigStore::resolveExportDirectory(m_store.settings());
+    QString err;
+    ConfigStore::ensureExportDirectory(exportDir, err);
+    const QString defaultFile = QDir(exportDir).filePath(ConfigStore::buildResolutionExportFileName(*prof));
+    const QString path = QFileDialog::getSaveFileName(
+        this,
+        QStringLiteral("导出选中布局配置"),
+        defaultFile,
+        QStringLiteral("JSON (*.json)"));
     if (path.isEmpty()) {
         return;
     }
+    if (!m_store.exportProfileToFile(pid, path, err)) {
+        m_toast->showMessage(err, true);
+        return;
+    }
+    m_toast->showMessage(QStringLiteral("已导出至：%1").arg(QFileInfo(path).fileName()));
+}
+
+void MainWindow::onExportAllProfiles() {
+    const QString exportDir = ConfigStore::resolveExportDirectory(m_store.settings());
     QString err;
+    ConfigStore::ensureExportDirectory(exportDir, err);
+    const QString defaultFile = QDir(exportDir).filePath(
+        ConfigStore::buildAllProfilesExportFileName(m_monitor.currentTopology()));
+    const QString path = QFileDialog::getSaveFileName(
+        this,
+        QStringLiteral("导出全部布局配置"),
+        defaultFile,
+        QStringLiteral("JSON (*.json)"));
+    if (path.isEmpty()) {
+        return;
+    }
     if (!m_store.exportToFile(path, err)) {
         m_toast->showMessage(err, true);
         return;
     }
-    m_toast->showMessage(QStringLiteral("布局配置已导出"));
+    m_toast->showMessage(QStringLiteral("全部布局已导出至：%1").arg(QFileInfo(path).fileName()));
+}
+
+void MainWindow::onOpenExportDirectory() {
+    const QString exportDir = ConfigStore::resolveExportDirectory(m_store.settings());
+    QString err;
+    if (!ConfigStore::ensureExportDirectory(exportDir, err)) {
+        m_toast->showMessage(err, true);
+        return;
+    }
+    QDesktopServices::openUrl(QUrl::fromLocalFile(exportDir));
 }
 
 void MainWindow::onImportProfiles() {
-    const QString path = QFileDialog::getOpenFileName(this, QStringLiteral("导入布局配置"), QString(), QStringLiteral("JSON (*.json)"));
+    const QString exportDir = ConfigStore::resolveExportDirectory(m_store.settings());
+    QString err;
+    ConfigStore::ensureExportDirectory(exportDir, err);
+    const QString path = QFileDialog::getOpenFileName(
+        this,
+        QStringLiteral("导入布局配置"),
+        exportDir,
+        QStringLiteral("JSON (*.json)"));
     if (path.isEmpty()) {
         return;
     }
     int count = 0;
-    QString err;
     if (!m_store.importFromFile(path, count, err)) {
         m_toast->showMessage(err, true);
         return;
@@ -435,9 +668,11 @@ void MainWindow::refreshTopBar() {
     QString backendName;
     QString err;
     if (m_service.listCurrentIcons(liveIcons, backendName, err)) {
-        m_iconCountChip->setText(QStringLiteral("桌面图标：%1 个（%2）").arg(liveIcons.size()).arg(backendName));
+        m_iconCountChip->setText(QStringLiteral("桌面图标 %1 个").arg(liveIcons.size()));
+        m_iconCountChip->setToolTip(QStringLiteral("当前桌面引擎：%1").arg(backendName));
     } else {
         m_iconCountChip->setText(QStringLiteral("等待桌面就绪"));
+        m_iconCountChip->setToolTip(QString());
     }
 
     const bool active = m_store.settings().autoRestoreOnDisplayChange;
@@ -458,6 +693,9 @@ void MainWindow::refreshProfileList(const QString& preferProfileId) {
     m_profileList->clear();
 
     const QVector<LayoutProfile> profiles = m_store.profiles();
+    if (m_profileCountBadge) {
+        m_profileCountBadge->setText(QStringLiteral("%1 套").arg(profiles.size()));
+    }
     int targetRow = -1;
     for (int i = 0; i < profiles.size(); ++i) {
         const auto& p = profiles[i];
@@ -467,13 +705,14 @@ void MainWindow::refreshProfileList(const QString& preferProfileId) {
         const QString kindTag = p.isCustom
             ? QStringLiteral("◆ 自定义/导入")
             : (isLiveDefault ? QStringLiteral("★ 当前屏幕默认") : QStringLiteral("● 屏幕默认"));
-        const QString text = QStringLiteral("%1\n%2 · %3 · %4 个图标")
-                                 .arg(title)
-                                 .arg(kindTag)
-                                 .arg(p.readableLabel)
-                                 .arg(p.icons.size());
-        auto* item = new QListWidgetItem(text, m_profileList);
-        item->setData(Qt::UserRole, pid);
+        auto* item = new QListWidgetItem(m_profileList);
+        item->setData(RoleProfileId, pid);
+        item->setData(RoleTitle, title);
+        item->setData(RoleKindTag, kindTag);
+        item->setData(RoleMetaText, p.readableLabel);
+        item->setData(RoleIsCustom, p.isCustom);
+        item->setData(RoleIsLiveDefault, isLiveDefault);
+        item->setData(RoleIconCount, p.icons.size());
         if (pid == selectedBefore) {
             targetRow = i;
         }
@@ -492,6 +731,9 @@ void MainWindow::refreshPreviewArea() {
     const bool hasSelection = (item != nullptr);
     m_btnRename->setEnabled(hasSelection);
     m_btnDelete->setEnabled(hasSelection);
+    if (m_actExportSelected) {
+        m_actExportSelected->setEnabled(hasSelection);
+    }
 
     if (!hasSelection) {
         m_previewTitle->setText(QStringLiteral("布局微缩预览"));

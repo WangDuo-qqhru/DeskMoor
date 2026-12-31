@@ -16,6 +16,7 @@
 #include <QFileInfo>
 #include <QLabel>
 #include <QLayout>
+#include <QLineEdit>
 #include <QPixmap>
 
 #include <iostream>
@@ -151,15 +152,18 @@ int main(int argc, char** argv) {
     if (auto* badge = mainWin.findChild<QLabel*>(QStringLiteral("BadgeChip"))) {
         badge->setText(QStringLiteral("[扩展] 3840×2160 (150%) + 1920×1080 (100%)"));
     }
-    mainWin.resize(1040, 660);
+    mainWin.resize(1100, 680);
     mainWin.layout()->activate();
     const QPixmap mainPm = mainWin.grab();
     mainPm.save(QDir(outDirPath).filePath(QStringLiteral("main-window.png")), "PNG");
 
-    // 2. 设置与快捷键中心截图（模拟改动一项触发“未生效修改”橙色高亮提醒态）
+    // 2. 设置与快捷键中心截图（模拟改动一项触发“未生效修改”橙色高亮提醒态，并将导出目录设为脱敏示例路径）
     desklock::ui::SettingsDialog settingsDlg(settings, true);
-    settingsDlg.resize(620, 640);
+    settingsDlg.resize(640, 680);
     settingsDlg.ensurePolished();
+    if (auto* exportEdit = settingsDlg.findChild<QLineEdit*>(QStringLiteral("ExportDirEdit"))) {
+        exportEdit->setText(QStringLiteral("D:\\Programs\\DeskLock\\Exports"));
+    }
     if (auto* chk = settingsDlg.findChild<QCheckBox*>()) {
         chk->toggle();
     }

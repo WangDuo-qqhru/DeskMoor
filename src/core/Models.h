@@ -108,6 +108,7 @@ struct AppSettings {
     bool closeToTray = true;
     bool showToastNotifications = true;
     bool onboardingCompleted = false;
+    QString exportDirectory;
     HotkeyBindings hotkeys;
 
     bool operator==(const AppSettings& other) const {
@@ -120,6 +121,7 @@ struct AppSettings {
             && closeToTray == other.closeToTray
             && showToastNotifications == other.showToastNotifications
             && onboardingCompleted == other.onboardingCompleted
+            && exportDirectory == other.exportDirectory
             && hotkeys == other.hotkeys;
     }
     bool operator!=(const AppSettings& other) const {

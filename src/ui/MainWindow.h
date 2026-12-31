@@ -7,11 +7,13 @@
 #include "core/DisplayMonitor.h"
 #include "core/GuardianController.h"
 
+#include <QAction>
 #include <QCheckBox>
 #include <QFrame>
 #include <QLabel>
 #include <QListWidget>
 #include <QMainWindow>
+#include <QMenu>
 #include <QPushButton>
 #include <QStackedWidget>
 #include <QTableWidget>
@@ -47,7 +49,9 @@ private slots:
     void onProfileSelectionChanged();
     void onRenameSelectedProfile();
     void onDeleteSelectedProfile();
-    void onExportProfiles();
+    void onExportSelectedProfile();
+    void onExportAllProfiles();
+    void onOpenExportDirectory();
     void onImportProfiles();
     void onSaveAsCustomProfile();
     void onOpenSettings();
@@ -74,6 +78,11 @@ private:
     QFrame* m_autoArrangeBanner = nullptr;
 
     QListWidget* m_profileList = nullptr;
+    QLabel* m_profileCountBadge = nullptr;
+    QPushButton* m_btnSaveCustom = nullptr;
+    QPushButton* m_btnImport = nullptr;
+    QPushButton* m_btnExport = nullptr;
+    QAction* m_actExportSelected = nullptr;
     QLabel* m_previewTitle = nullptr;
     QLabel* m_previewMeta = nullptr;
     QPushButton* m_btnModeMinimap = nullptr;

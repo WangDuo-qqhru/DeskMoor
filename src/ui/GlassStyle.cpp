@@ -7,15 +7,91 @@
 #include <QFont>
 #include <QLinearGradient>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPalette>
 #include <QPixmap>
+#include <QProxyStyle>
 #include <QStyleFactory>
 #include <QStyleHints>
+#include <QStyleOption>
 
 namespace desklock::ui {
 
+namespace {
+
+class DeskLockLightStyle final : public QProxyStyle {
+public:
+    explicit DeskLockLightStyle(QStyle* baseStyle)
+        : QProxyStyle(baseStyle) {}
+
+    void drawPrimitive(PrimitiveElement element,
+                       const QStyleOption* option,
+                       QPainter* painter,
+                       const QWidget* widget) const override {
+        if (element == PE_IndicatorCheckBox && option) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing, true);
+            const QRectF box = QRectF(option->rect).adjusted(1.5, 1.5, -1.5, -1.5);
+            const bool checked = (option->state & State_On);
+            const bool hover = (option->state & State_MouseOver);
+            const bool enabled = (option->state & State_Enabled);
+
+            if (checked) {
+                painter->setBrush(enabled ? QColor(37, 99, 235) : QColor(147, 197, 253));
+                painter->setPen(QPen(enabled ? QColor(29, 78, 216) : QColor(147, 197, 253), 1.2));
+            } else {
+                painter->setBrush(enabled ? QColor(255, 255, 255) : QColor(241, 245, 249));
+                painter->setPen(QPen(hover && enabled ? QColor(59, 130, 246) : QColor(148, 163, 184), 1.3));
+            }
+            painter->drawRoundedRect(box, 4.5, 4.5);
+
+            if (checked) {
+                QPainterPath check;
+                const qreal l = box.left();
+                const qreal t = box.top();
+                const qreal w = box.width();
+                const qreal h = box.height();
+                check.moveTo(l + w * 0.22, t + h * 0.52);
+                check.lineTo(l + w * 0.43, t + h * 0.73);
+                check.lineTo(l + w * 0.78, t + h * 0.28);
+                QPen tickPen(Qt::white, qMax(1.8, w * 0.14), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+                painter->setPen(tickPen);
+                painter->setBrush(Qt::NoBrush);
+                painter->drawPath(check);
+            }
+            painter->restore();
+            return;
+        }
+
+        if (element == PE_IndicatorArrowDown && option) {
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing, true);
+            const QRectF r = QRectF(option->rect);
+            const qreal cx = r.center().x();
+            const qreal cy = r.center().y();
+            const qreal hw = qMin(4.5, r.width() * 0.26);
+            const qreal hh = qMin(2.6, r.height() * 0.18);
+            QPainterPath arrow;
+            arrow.moveTo(cx - hw, cy - hh);
+            arrow.lineTo(cx, cy + hh);
+            arrow.lineTo(cx + hw, cy - hh);
+            const bool enabled = (option->state & State_Enabled);
+            QPen arrowPen(enabled ? QColor(71, 85, 105) : QColor(148, 163, 184), 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+            painter->setPen(arrowPen);
+            painter->setBrush(Qt::NoBrush);
+            painter->drawPath(arrow);
+            painter->restore();
+            return;
+        }
+
+        QProxyStyle::drawPrimitive(element, option, painter, widget);
+    }
+};
+
+}  // namespace
+
 void applyGlobalLightStyle(QApplication& app) {
-    app.setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
+    app.setStyle(new DeskLockLightStyle(QStyleFactory::create(QStringLiteral("Fusion"))));
     if (auto* hints = QGuiApplication::styleHints()) {
         hints->setColorScheme(Qt::ColorScheme::Light);
     }
@@ -90,12 +166,39 @@ QLabel#BadgeChip {
     font-size: 12px;
     font-weight: 600;
 }
+QLabel#VersionChip {
+    background-color: #F1F5F9;
+    color: #475569;
+    border: 1px solid #CBD5E1;
+    border-radius: 8px;
+    padding: 2px 7px;
+    font-size: 11px;
+    font-weight: 600;
+}
+QLabel#CountBadge {
+    background-color: #EFF6FF;
+    color: #2563EB;
+    border: 1px solid #BFDBFE;
+    border-radius: 9px;
+    padding: 2px 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+QLabel#IconCountChip {
+    background-color: #F8FAFC;
+    color: #475569;
+    border: 1px solid #DCE6F4;
+    border-radius: 10px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-weight: 500;
+}
 QLabel#StatusOnlineChip {
     background-color: #ECFDF5;
     color: #047857;
     border: 1px solid #A7F3D0;
     border-radius: 10px;
-    padding: 3px 10px;
+    padding: 4px 10px;
     font-size: 12px;
     font-weight: 600;
 }
@@ -104,7 +207,7 @@ QLabel#StatusPausedChip {
     color: #475569;
     border: 1px solid #CBD5E1;
     border-radius: 10px;
-    padding: 3px 10px;
+    padding: 4px 10px;
     font-size: 12px;
     font-weight: 600;
 }
@@ -129,6 +232,28 @@ QPushButton:disabled {
     color: #94A3B8;
     border-color: #E2E8F0;
 }
+QPushButton#ToolBtn {
+    background-color: rgba(255, 255, 255, 245);
+    border: 1px solid #CBD8EA;
+    border-radius: 8px;
+    padding: 6px 10px;
+    min-height: 20px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #1E293B;
+}
+QPushButton#ToolBtn:hover {
+    background-color: #F4F8FF;
+    border-color: #93C5FD;
+    color: #1D4ED8;
+}
+QPushButton#ToolBtn:pressed {
+    background-color: #E8F1FF;
+}
+QPushButton#ToolBtn::menu-indicator {
+    image: none;
+    width: 0px;
+}
 QPushButton#PrimaryBtn {
     background-color: #2563EB;
     border: 1px solid #1D4ED8;
@@ -140,6 +265,45 @@ QPushButton#PrimaryBtn:hover {
 }
 QPushButton#PrimaryBtn:pressed {
     background-color: #1E40AF;
+}
+QPushButton#SecondaryPrimaryBtn {
+    background-color: #EFF6FF;
+    border: 1px solid #93C5FD;
+    color: #1D4ED8;
+    font-weight: 600;
+}
+QPushButton#SecondaryPrimaryBtn:hover {
+    background-color: #DBEAFE;
+    border-color: #60A5FA;
+}
+QPushButton#SecondaryPrimaryBtn:disabled {
+    background-color: #F1F5F9;
+    color: #94A3B8;
+    border-color: #E2E8F0;
+}
+QFrame#SegmentGroup {
+    background-color: #EEF3FA;
+    border: 1px solid #D5E1F0;
+    border-radius: 10px;
+}
+QPushButton#SegBtn {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    padding: 5px 14px;
+    font-size: 12px;
+    font-weight: 500;
+    color: #475569;
+}
+QPushButton#SegBtn:hover:!checked {
+    color: #1E293B;
+    background-color: rgba(255, 255, 255, 130);
+}
+QPushButton#SegBtn:checked {
+    background-color: #FFFFFF;
+    border: 1px solid #BFDBFE;
+    color: #1D4ED8;
+    font-weight: 600;
 }
 QPushButton#ApplyPendingBtn {
     background-color: #EA580C;
@@ -169,12 +333,6 @@ QLineEdit, QComboBox {
 }
 QLineEdit:focus, QComboBox:focus {
     border-color: #3B82F6;
-}
-QComboBox::drop-down {
-    subcontrol-origin: padding;
-    subcontrol-position: center right;
-    width: 24px;
-    border: none;
 }
 QComboBox QAbstractItemView {
     background-color: #FFFFFF;
@@ -260,17 +418,6 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
 QCheckBox {
     spacing: 8px;
     color: #1E293B;
-}
-QCheckBox::indicator {
-    width: 16px;
-    height: 16px;
-    border-radius: 5px;
-    border: 1px solid #94A3B8;
-    background: #FFFFFF;
-}
-QCheckBox::indicator:checked {
-    background: #2563EB;
-    border-color: #2563EB;
 }
 )");
     app.setStyleSheet(qss);
