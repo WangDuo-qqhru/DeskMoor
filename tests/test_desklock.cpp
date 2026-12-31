@@ -14,6 +14,7 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QListWidget>
 #include <QPushButton>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -462,6 +463,114 @@ private slots:
         QCOMPARE(mock->icons[0].pos, QPoint(40, 40));
     }
 
+    void testMassShuffleCircuitBreakerBlocksAutoSave() {
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_cb_XXXXXX"));
+        QVERIFY(dir.isValid());
+        ConfigStore store(dir.filePath(QStringLiteral("cb.json")));
+
+        auto mock = std::make_shared<MockDesktopBackend>();
+        for (int i = 0; i < 10; ++i) {
+            mock->icons.append({QStringLiteral("id_%1").arg(i), QStringLiteral("Item%1").arg(i), false, QPoint(40, 40 + i * 90)});
+        }
+        DesktopService svc(store, mock, nullptr);
+
+        MonitorSnapshot mon;
+        mon.monitorRect = QRect(0, 0, 1920, 1080);
+        mon.workRect = QRect(0, 0, 1920, 1032);
+        mon.dpi = 96;
+        mon.primary = true;
+        const DisplayTopology topo = buildDisplayTopology({mon});
+
+        LayoutProfile saved;
+        QString err;
+        QVERIFY(svc.saveCurrentLayout(topo, QStringLiteral("办公默认"), saved, err));
+
+        // 1. 模拟异常大面积乱排：10 个图标中有 6 个大幅移位 (60%) -> 必须熔断！
+        for (int i = 0; i < 6; ++i) {
+            mock->icons[i].pos = QPoint(900 + i * 40, 500);
+        }
+        QCOMPARE(svc.tryAutoSaveIfChanged(topo, false, true, saved, err), AutoSaveOutcome::BlockedByMassChange);
+        QCOMPARE(store.defaultProfileByFingerprint(topo.fingerprint)->icons[0].pos, QPoint(40, 40));
+
+        // 2. 还原后模拟正常小幅调整：仅移动 2 个图标 (20%) -> 允许自动更新
+        for (int i = 0; i < 6; ++i) {
+            mock->icons[i].pos = QPoint(40, 40 + i * 90);
+        }
+        mock->icons[0].pos = QPoint(140, 40);
+        mock->icons[1].pos = QPoint(140, 130);
+        QCOMPARE(svc.tryAutoSaveIfChanged(topo, false, true, saved, err), AutoSaveOutcome::UpdatedExisting);
+        QCOMPARE(store.defaultProfileByFingerprint(topo.fingerprint)->icons[0].pos, QPoint(140, 40));
+    }
+
+    void testCustomImportedProfilesStayIndependentFromDefaults() {
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_custom_XXXXXX"));
+        QVERIFY(dir.isValid());
+        ConfigStore store(dir.filePath(QStringLiteral("main.json")));
+        ConfigStore otherStore(dir.filePath(QStringLiteral("other.json")));
+
+        MonitorSnapshot mon;
+        mon.monitorRect = QRect(0, 0, 1920, 1080);
+        mon.workRect = QRect(0, 0, 1920, 1032);
+        mon.dpi = 96;
+        mon.primary = true;
+        const DisplayTopology topo = buildDisplayTopology({mon});
+
+        auto mock = std::make_shared<MockDesktopBackend>();
+        mock->icons = {{QStringLiteral("f1"), QStringLiteral("Work"), true, QPoint(50, 50)}};
+        DesktopService svc(store, mock, nullptr);
+
+        // 先保存本机屏幕默认配置
+        LayoutProfile defSaved;
+        QString err;
+        QVERIFY(svc.saveCurrentLayout(topo, QStringLiteral("默认办公"), defSaved, err));
+
+        // 准备另一份同分辨率的导入 JSON（图标在 600, 600）
+        LayoutProfile importedSrc;
+        importedSrc.fingerprint = topo.fingerprint;
+        importedSrc.alias = QStringLiteral("演示专用布局超长名称测试不截断");
+        importedSrc.readableLabel = topo.readableLabel;
+        importedSrc.primaryWidth = 1920;
+        importedSrc.primaryHeight = 1080;
+        importedSrc.primaryDpi = 96;
+        importedSrc.workRect = topo.primaryWorkRect;
+        importedSrc.icons = {{QStringLiteral("f1"), QStringLiteral("Work"), true, QPoint(600, 600)}};
+        QVERIFY(otherStore.upsertProfile(importedSrc, err));
+        const QString exportPath = dir.filePath(QStringLiteral("shared.json"));
+        QVERIFY(otherStore.exportToFile(exportPath, err));
+
+        // 导入后：应作为独立自定义配置存在，不与默认配置重合（总数=2）
+        int importedCount = 0;
+        QVERIFY(store.importFromFile(exportPath, importedCount, err));
+        QCOMPARE(importedCount, 1);
+        QCOMPARE(store.profiles().size(), 2);
+
+        QString customId;
+        for (const auto& p : store.profiles()) {
+            if (p.isCustom) {
+                customId = p.effectiveId();
+            }
+        }
+        QVERIFY(!customId.isEmpty());
+        QVERIFY(customId.startsWith(QStringLiteral("custom::")));
+
+        // 重命名自定义配置不影响默认配置
+        QVERIFY(store.renameProfile(customId, QStringLiteral("我的独立自定义布局"), err));
+        QCOMPARE(store.defaultProfileByFingerprint(topo.fingerprint)->alias, QStringLiteral("默认办公"));
+        QCOMPARE(store.profileById(customId)->alias, QStringLiteral("我的独立自定义布局"));
+
+        // 自动保存仅更新默认配置，绝不触碰自定义配置
+        mock->icons[0].pos = QPoint(88, 88);
+        LayoutProfile autoSaved;
+        QCOMPARE(svc.tryAutoSaveIfChanged(topo, false, true, autoSaved, err), AutoSaveOutcome::UpdatedExisting);
+        QCOMPARE(store.defaultProfileByFingerprint(topo.fingerprint)->icons[0].pos, QPoint(88, 88));
+        QCOMPARE(store.profileById(customId)->icons[0].pos, QPoint(600, 600));
+
+        // 用户可以自由切换到该自定义配置
+        const RestoreResult res = svc.restoreLayout(customId, topo);
+        QVERIFY(res.success);
+        QCOMPARE(mock->icons[0].pos, QPoint(600, 600));
+    }
+
     void testOffscreenUiSmoke() {
         QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_ui_XXXXXX"));
         QVERIFY(dir.isValid());
@@ -477,7 +586,11 @@ private slots:
         desklock::ui::applyGlobalLightStyle(*qApp);
 
         desklock::ui::MainWindow win(store, svc, monitor, guardian);
-        win.resize(980, 640);
+        win.resize(1040, 660);
+        auto* list = win.findChild<QListWidget*>();
+        QVERIFY(list != nullptr);
+        QCOMPARE(list->textElideMode(), Qt::ElideNone);
+        QVERIFY(list->wordWrap());
         QVERIFY(!win.grab().isNull());
 
         desklock::ui::OnboardingDialog onb(store.settings().hotkeys);

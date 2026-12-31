@@ -49,6 +49,7 @@ private slots:
     void onDeleteSelectedProfile();
     void onExportProfiles();
     void onImportProfiles();
+    void onSaveAsCustomProfile();
     void onOpenSettings();
     void onDisableAutoArrange();
     void onSwitchPreviewMode(int index);

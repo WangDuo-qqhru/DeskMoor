@@ -27,8 +27,8 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     , m_guardian(guardian) {
     setWindowTitle(QStringLiteral("DeskLock v%1 — 多分辨率桌面布局守护").arg(QStringLiteral(DESKLOCK_VERSION)));
     setWindowIcon(createDeskLockIcon(64));
-    resize(980, 640);
-    setMinimumSize(820, 540);
+    resize(1040, 660);
+    setMinimumSize(860, 560);
 
     auto* central = new QWidget(this);
     auto* root = new QVBoxLayout(central);
@@ -89,25 +89,32 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
 
     auto* leftCard = new QFrame(central);
     leftCard->setObjectName(QStringLiteral("GlassCard"));
-    leftCard->setFixedWidth(290);
+    leftCard->setFixedWidth(320);
     auto* leftLay = new QVBoxLayout(leftCard);
     leftLay->setContentsMargins(14, 14, 14, 14);
     leftLay->setSpacing(10);
 
     auto* leftHeader = new QHBoxLayout();
-    auto* leftTitle = new QLabel(QStringLiteral("已保存屏幕布局"), leftCard);
+    auto* leftTitle = new QLabel(QStringLiteral("屏幕与自定义布局"), leftCard);
     leftTitle->setObjectName(QStringLiteral("SectionTitle"));
+    auto* btnSaveCustom = new QPushButton(QStringLiteral("另存"), leftCard);
+    btnSaveCustom->setToolTip(QStringLiteral("将当前桌面另存为一份独立的自定义布局，不与默认配置重合"));
     auto* btnImport = new QPushButton(QStringLiteral("导入"), leftCard);
     auto* btnExport = new QPushButton(QStringLiteral("导出"), leftCard);
-    btnImport->setFixedWidth(54);
-    btnExport->setFixedWidth(54);
+    btnSaveCustom->setFixedWidth(48);
+    btnImport->setFixedWidth(48);
+    btnExport->setFixedWidth(48);
     leftHeader->addWidget(leftTitle);
     leftHeader->addStretch();
+    leftHeader->addWidget(btnSaveCustom);
     leftHeader->addWidget(btnImport);
     leftHeader->addWidget(btnExport);
     leftLay->addLayout(leftHeader);
 
     m_profileList = new QListWidget(leftCard);
+    m_profileList->setTextElideMode(Qt::ElideNone);
+    m_profileList->setWordWrap(true);
+    m_profileList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     leftLay->addWidget(m_profileList, 1);
 
     auto* leftFoot = new QHBoxLayout();
@@ -210,6 +217,7 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     connect(m_profileList, &QListWidget::currentRowChanged, this, &MainWindow::onProfileSelectionChanged);
     connect(m_btnRename, &QPushButton::clicked, this, &MainWindow::onRenameSelectedProfile);
     connect(m_btnDelete, &QPushButton::clicked, this, &MainWindow::onDeleteSelectedProfile);
+    connect(btnSaveCustom, &QPushButton::clicked, this, &MainWindow::onSaveAsCustomProfile);
     connect(btnImport, &QPushButton::clicked, this, &MainWindow::onImportProfiles);
     connect(btnExport, &QPushButton::clicked, this, &MainWindow::onExportProfiles);
 
@@ -307,8 +315,8 @@ void MainWindow::onRenameSelectedProfile() {
     if (!item) {
         return;
     }
-    const QString fp = item->data(Qt::UserRole).toString();
-    const auto prof = m_store.profileByFingerprint(fp);
+    const QString pid = item->data(Qt::UserRole).toString();
+    const auto prof = m_store.profileById(pid);
     if (!prof.has_value()) {
         return;
     }
@@ -316,7 +324,7 @@ void MainWindow::onRenameSelectedProfile() {
     const QString alias = QInputDialog::getText(
         this,
         QStringLiteral("重命名布局档"),
-        QStringLiteral("输入便于识别的名称（例如“外接 4K 双屏”）："),
+        QStringLiteral("输入便于识别的名称（完整显示无省略号）："),
         QLineEdit::Normal,
         prof->alias,
         &ok);
@@ -324,11 +332,11 @@ void MainWindow::onRenameSelectedProfile() {
         return;
     }
     QString err;
-    if (!m_store.renameProfile(fp, alias, err)) {
+    if (!m_store.renameProfile(pid, alias, err)) {
         m_toast->showMessage(err, true);
         return;
     }
-    refreshProfileList(fp);
+    refreshProfileList(pid);
     m_toast->showMessage(QStringLiteral("已更新布局名称"));
 }
 
@@ -337,17 +345,32 @@ void MainWindow::onDeleteSelectedProfile() {
     if (!item) {
         return;
     }
-    const QString fp = item->data(Qt::UserRole).toString();
+    const QString pid = item->data(Qt::UserRole).toString();
     if (QMessageBox::question(this, QStringLiteral("删除布局档"), QStringLiteral("确定删除所选屏幕布局档吗？")) != QMessageBox::Yes) {
         return;
     }
     QString err;
-    if (!m_store.removeProfile(fp, err)) {
+    if (!m_store.removeProfile(pid, err)) {
         m_toast->showMessage(err, true);
         return;
     }
     refreshProfileList();
     m_toast->showMessage(QStringLiteral("已删除布局档"));
+}
+
+void MainWindow::onSaveAsCustomProfile() {
+    bool ok = false;
+    const QString alias = QInputDialog::getText(
+        this,
+        QStringLiteral("另存为独立自定义布局"),
+        QStringLiteral("输入自定义配置名称（不与默认配置重合，可自由切换）："),
+        QLineEdit::Normal,
+        QString(),
+        &ok);
+    if (!ok || alias.trimmed().isEmpty()) {
+        return;
+    }
+    m_guardian.saveCurrentAsCustomProfile(alias.trimmed());
 }
 
 void MainWindow::onExportProfiles() {
@@ -420,11 +443,12 @@ void MainWindow::refreshTopBar() {
     m_statusChip->style()->polish(m_statusChip);
 }
 
-void MainWindow::refreshProfileList(const QString& preferFingerprint) {
+void MainWindow::refreshProfileList(const QString& preferProfileId) {
     const QString currentFp = m_monitor.currentTopology().fingerprint;
-    const QString selectedBefore = !preferFingerprint.isEmpty()
-        ? preferFingerprint
-        : (m_profileList->currentItem() ? m_profileList->currentItem()->data(Qt::UserRole).toString() : currentFp);
+    const QString defaultCurrentId = QStringLiteral("default::") + currentFp;
+    const QString selectedBefore = !preferProfileId.isEmpty()
+        ? preferProfileId
+        : (m_profileList->currentItem() ? m_profileList->currentItem()->data(Qt::UserRole).toString() : defaultCurrentId);
 
     m_profileList->blockSignals(true);
     m_profileList->clear();
@@ -433,16 +457,20 @@ void MainWindow::refreshProfileList(const QString& preferFingerprint) {
     int targetRow = -1;
     for (int i = 0; i < profiles.size(); ++i) {
         const auto& p = profiles[i];
-        const bool isLive = (p.fingerprint == currentFp);
+        const QString pid = p.effectiveId();
+        const bool isLiveDefault = (!p.isCustom && p.fingerprint == currentFp);
         const QString title = p.alias.isEmpty() ? p.readableLabel : p.alias;
-        const QString text = QStringLiteral("%1%2\n%3 · %4 个图标")
-                                 .arg(isLive ? QStringLiteral("★ [当前屏幕] ") : QString())
+        const QString kindTag = p.isCustom
+            ? QStringLiteral("◆ 自定义/导入")
+            : (isLiveDefault ? QStringLiteral("★ 当前屏幕默认") : QStringLiteral("● 屏幕默认"));
+        const QString text = QStringLiteral("%1\n%2 · %3 · %4 个图标")
                                  .arg(title)
+                                 .arg(kindTag)
                                  .arg(p.readableLabel)
                                  .arg(p.icons.size());
         auto* item = new QListWidgetItem(text, m_profileList);
-        item->setData(Qt::UserRole, p.fingerprint);
-        if (p.fingerprint == selectedBefore) {
+        item->setData(Qt::UserRole, pid);
+        if (pid == selectedBefore) {
             targetRow = i;
         }
     }
@@ -471,8 +499,8 @@ void MainWindow::refreshPreviewArea() {
         return;
     }
 
-    const QString fp = item->data(Qt::UserRole).toString();
-    const auto prof = m_store.profileByFingerprint(fp);
+    const QString pid = item->data(Qt::UserRole).toString();
+    const auto prof = m_store.profileById(pid);
     if (!prof.has_value()) {
         m_minimap->setProfile(std::nullopt, false);
         m_btnRestore->setEnabled(false);
@@ -480,7 +508,7 @@ void MainWindow::refreshPreviewArea() {
         return;
     }
 
-    const bool isLive = (fp == m_monitor.currentTopology().fingerprint);
+    const bool isLive = (prof->fingerprint == m_monitor.currentTopology().fingerprint);
     m_btnRestore->setEnabled(true);
     m_btnRollbackSaved->setEnabled(prof->hasPreviousBackup());
     m_previewTitle->setText(prof->alias.isEmpty() ? prof->readableLabel : prof->alias);

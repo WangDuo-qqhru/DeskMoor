@@ -46,6 +46,8 @@ struct DesktopIconItem {
 };
 
 struct LayoutProfile {
+    QString profileId;
+    bool isCustom = false;
     QString fingerprint;
     QString alias;
     QString readableLabel;
@@ -57,6 +59,13 @@ struct LayoutProfile {
     QVector<DesktopIconItem> icons;
     QVector<DesktopIconItem> previousIcons;
     QString previousSavedAtIso;
+
+    QString effectiveId() const {
+        if (!profileId.isEmpty()) {
+            return profileId;
+        }
+        return isCustom ? QString() : (QStringLiteral("default::") + fingerprint);
+    }
 
     bool hasPreviousBackup() const {
         return !previousIcons.isEmpty();

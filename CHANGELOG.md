@@ -5,6 +5,15 @@ All notable changes to **DeskLock** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-31
+
+### Added
+- **大面积乱排自动保存熔断保护 + 30 秒稳定门槛**：切屏后需稳定停留满 30 秒才会监听小幅图标调整并更新当前屏幕默认配置；一旦检测到 ≥40%（或 ≥8 个且 ≥30%）图标同时大幅移位，直接触发熔断拒绝自动保存，彻底守住默认布局。
+- **用户自定义/导入配置完全独立**：配置主键拆分为「屏幕默认 (`default::<fp>`)」与「独立自定义/导入 (`custom::<uuid>`)」，导入的或点击「另存」创建的配置永远独立存在，哪怕与默认配置同分辨率也绝不重合覆盖，支持自由重命名与一键切换。
+
+### Fixed
+- **消除重命名后的 `...` 省略号**：左侧布局列表显式设置 `Qt::ElideNone` + 自动换行，重命名后的名称完整清晰显示。
+
 ## [1.2.0] - 2026-12-31
 
 ### Fixed

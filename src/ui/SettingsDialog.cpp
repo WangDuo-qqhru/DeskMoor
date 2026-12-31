@@ -138,7 +138,7 @@ SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
     m_chkAutoSaveNewDisplay->setChecked(m_savedSettings.autoSaveOnNewDisplay);
     genLay->addWidget(m_chkAutoSaveNewDisplay);
 
-    m_chkAutoSaveDesktopChange = new QCheckBox(QStringLiteral("稳定使用期间桌面图标变动时，自动更新当前布局并提示"), genCard);
+    m_chkAutoSaveDesktopChange = new QCheckBox(QStringLiteral("稳定使用 30 秒后小幅图标变动时，自动更新当前屏幕默认布局（大面积乱排自动熔断）"), genCard);
     m_chkAutoSaveDesktopChange->setChecked(m_savedSettings.autoSaveOnDesktopChange);
     genLay->addWidget(m_chkAutoSaveDesktopChange);
 

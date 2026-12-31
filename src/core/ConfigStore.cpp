@@ -9,6 +9,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
+#include <QUuid>
 
 #include <algorithm>
 
@@ -63,8 +64,28 @@ QVector<DesktopIconItem> jsonArrayToIcons(const QJsonArray& arr) {
     return list;
 }
 
+QString makeCustomProfileId() {
+    return QStringLiteral("custom::") + QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
+
+QString resolveStorageKey(const LayoutProfile& p) {
+    if (!p.profileId.isEmpty()) {
+        return p.profileId;
+    }
+    return p.isCustom ? makeCustomProfileId() : (QStringLiteral("default::") + p.fingerprint);
+}
+
+bool matchesProfileKey(const LayoutProfile& p, const QString& keyOrFp) {
+    if (p.profileId == keyOrFp) {
+        return true;
+    }
+    return !p.isCustom && p.fingerprint == keyOrFp;
+}
+
 QJsonObject profileToJson(const LayoutProfile& p) {
     QJsonObject obj{
+        {QStringLiteral("profileId"), resolveStorageKey(p)},
+        {QStringLiteral("isCustom"), p.isCustom},
         {QStringLiteral("fingerprint"), p.fingerprint},
         {QStringLiteral("alias"), p.alias},
         {QStringLiteral("readableLabel"), p.readableLabel},
@@ -84,7 +105,12 @@ QJsonObject profileToJson(const LayoutProfile& p) {
 
 LayoutProfile jsonToProfile(const QJsonObject& obj) {
     LayoutProfile p;
+    p.isCustom = obj.value(QStringLiteral("isCustom")).toBool(false);
     p.fingerprint = obj.value(QStringLiteral("fingerprint")).toString();
+    p.profileId = obj.value(QStringLiteral("profileId")).toString();
+    if (p.profileId.isEmpty() && !p.fingerprint.isEmpty()) {
+        p.profileId = p.isCustom ? makeCustomProfileId() : (QStringLiteral("default::") + p.fingerprint);
+    }
     p.alias = obj.value(QStringLiteral("alias")).toString();
     p.readableLabel = obj.value(QStringLiteral("readableLabel")).toString();
     p.savedAtIso = obj.value(QStringLiteral("savedAtIso")).toString();
@@ -223,14 +249,28 @@ QVector<LayoutProfile> ConfigStore::profiles() const {
     return m_profiles;
 }
 
-std::optional<LayoutProfile> ConfigStore::profileByFingerprint(const QString& fingerprint) const {
+std::optional<LayoutProfile> ConfigStore::profileById(const QString& profileId) const {
     std::shared_lock lock(m_mutex);
     for (const auto& p : m_profiles) {
-        if (p.fingerprint == fingerprint) {
+        if (matchesProfileKey(p, profileId)) {
             return p;
         }
     }
     return std::nullopt;
+}
+
+std::optional<LayoutProfile> ConfigStore::defaultProfileByFingerprint(const QString& fingerprint) const {
+    std::shared_lock lock(m_mutex);
+    for (const auto& p : m_profiles) {
+        if (!p.isCustom && p.fingerprint == fingerprint) {
+            return p;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<LayoutProfile> ConfigStore::profileByFingerprint(const QString& fingerprint) const {
+    return defaultProfileByFingerprint(fingerprint);
 }
 
 bool ConfigStore::upsertProfile(const LayoutProfile& profile, QString& outError, bool preserveBackup) {
@@ -238,32 +278,61 @@ bool ConfigStore::upsertProfile(const LayoutProfile& profile, QString& outError,
         outError = QStringLiteral("无效的布局指纹");
         return false;
     }
+    LayoutProfile normalized = profile;
+    normalized.profileId = resolveStorageKey(normalized);
+
     std::unique_lock lock(m_mutex);
     bool updated = false;
     for (auto& existing : m_profiles) {
-        if (existing.fingerprint == profile.fingerprint) {
-            LayoutProfile next = profile;
+        if (existing.profileId == normalized.profileId) {
             if (preserveBackup && !existing.icons.isEmpty()) {
-                next.previousIcons = existing.icons;
-                next.previousSavedAtIso = existing.savedAtIso;
+                normalized.previousIcons = existing.icons;
+                normalized.previousSavedAtIso = existing.savedAtIso;
             }
-            existing = std::move(next);
+            existing = std::move(normalized);
             updated = true;
             break;
         }
     }
     if (!updated) {
-        m_profiles.append(profile);
+        m_profiles.append(std::move(normalized));
     }
     return saveLocked(outError);
 }
 
-bool ConfigStore::rollbackProfileToPrevious(const QString& fingerprint,
+bool ConfigStore::duplicateAsCustomProfile(const LayoutProfile& source,
+                                           const QString& customAlias,
+                                           LayoutProfile& outCreated,
+                                           QString& outError) {
+    if (!source.isValid()) {
+        outError = QStringLiteral("无效的源布局");
+        return false;
+    }
+    LayoutProfile copy = source;
+    copy.isCustom = true;
+    copy.profileId = makeCustomProfileId();
+    copy.alias = customAlias.trimmed().isEmpty()
+        ? QStringLiteral("%1 (自定义)").arg(source.alias.isEmpty() ? source.readableLabel : source.alias)
+        : customAlias.trimmed();
+    copy.previousIcons.clear();
+    copy.previousSavedAtIso.clear();
+
+    std::unique_lock lock(m_mutex);
+    m_profiles.append(copy);
+    if (!saveLocked(outError)) {
+        m_profiles.pop_back();
+        return false;
+    }
+    outCreated = copy;
+    return true;
+}
+
+bool ConfigStore::rollbackProfileToPrevious(const QString& profileIdOrFp,
                                             LayoutProfile& outRolledBack,
                                             QString& outError) {
     std::unique_lock lock(m_mutex);
     for (auto& existing : m_profiles) {
-        if (existing.fingerprint == fingerprint) {
+        if (matchesProfileKey(existing, profileIdOrFp)) {
             if (existing.previousIcons.isEmpty()) {
                 outError = QStringLiteral("该布局档暂无上一版备份可回退");
                 return false;
@@ -282,10 +351,10 @@ bool ConfigStore::rollbackProfileToPrevious(const QString& fingerprint,
     return false;
 }
 
-bool ConfigStore::renameProfile(const QString& fingerprint, const QString& newAlias, QString& outError) {
+bool ConfigStore::renameProfile(const QString& profileIdOrFp, const QString& newAlias, QString& outError) {
     std::unique_lock lock(m_mutex);
     for (auto& existing : m_profiles) {
-        if (existing.fingerprint == fingerprint) {
+        if (matchesProfileKey(existing, profileIdOrFp)) {
             existing.alias = newAlias.trimmed();
             return saveLocked(outError);
         }
@@ -294,12 +363,12 @@ bool ConfigStore::renameProfile(const QString& fingerprint, const QString& newAl
     return false;
 }
 
-bool ConfigStore::removeProfile(const QString& fingerprint, QString& outError) {
+bool ConfigStore::removeProfile(const QString& profileIdOrFp, QString& outError) {
     std::unique_lock lock(m_mutex);
     const auto oldSize = m_profiles.size();
     m_profiles.erase(
         std::remove_if(m_profiles.begin(), m_profiles.end(),
-                       [&](const LayoutProfile& p) { return p.fingerprint == fingerprint; }),
+                       [&](const LayoutProfile& p) { return matchesProfileKey(p, profileIdOrFp); }),
         m_profiles.end());
     if (m_profiles.size() == oldSize) {
         outError = QStringLiteral("未找到目标布局档");
@@ -347,17 +416,15 @@ bool ConfigStore::importFromFile(const QString& filePath, int& outImportedCount,
         if (!p.isValid()) {
             continue;
         }
-        bool replaced = false;
-        for (auto& existing : m_profiles) {
-            if (existing.fingerprint == p.fingerprint) {
-                existing = p;
-                replaced = true;
-                break;
-            }
+        // 导入的配置永远作为用户独立的自定义配置，绝不覆盖软件按屏幕指纹管理的默认配置
+        p.isCustom = true;
+        p.profileId = makeCustomProfileId();
+        p.previousIcons.clear();
+        p.previousSavedAtIso.clear();
+        if (p.alias.isEmpty()) {
+            p.alias = QStringLiteral("导入配置 (%1)").arg(p.readableLabel);
         }
-        if (!replaced) {
-            m_profiles.append(p);
-        }
+        m_profiles.append(std::move(p));
         ++outImportedCount;
     }
     return saveLocked(outError);

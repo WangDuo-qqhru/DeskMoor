@@ -5,32 +5,49 @@
 #include "LayoutPlacement.h"
 
 #include <QDateTime>
+#include <QSet>
 #include <QtMath>
 
 namespace desklock {
 
-bool DesktopService::hasSignificantLayoutDiff(const QVector<DesktopIconItem>& saved,
-                                              const QVector<DesktopIconItem>& current,
-                                              int tolerancePx) {
-    if (saved.size() != current.size()) {
-        return true;
-    }
+LayoutDiffStats DesktopService::analyzeLayoutDiff(const QVector<DesktopIconItem>& saved,
+                                                  const QVector<DesktopIconItem>& current,
+                                                  int tolerancePx) {
+    LayoutDiffStats stats;
     QHash<QString, QPoint> savedMap;
     savedMap.reserve(saved.size());
     for (const auto& ic : saved) {
         savedMap.insert(ic.id, ic.pos);
     }
+
+    QSet<QString> seenCurrent;
+    seenCurrent.reserve(current.size());
     for (const auto& cur : current) {
+        seenCurrent.insert(cur.id);
         auto it = savedMap.constFind(cur.id);
         if (it == savedMap.constEnd()) {
-            return true;
-        }
-        if (qAbs(cur.pos.x() - it.value().x()) > tolerancePx
-            || qAbs(cur.pos.y() - it.value().y()) > tolerancePx) {
-            return true;
+            ++stats.addedCount;
+        } else {
+            ++stats.commonCount;
+            if (qAbs(cur.pos.x() - it.value().x()) > tolerancePx
+                || qAbs(cur.pos.y() - it.value().y()) > tolerancePx) {
+                ++stats.movedCount;
+            }
         }
     }
-    return false;
+
+    for (auto it = savedMap.constBegin(); it != savedMap.constEnd(); ++it) {
+        if (!seenCurrent.contains(it.key())) {
+            ++stats.removedCount;
+        }
+    }
+    return stats;
+}
+
+bool DesktopService::hasSignificantLayoutDiff(const QVector<DesktopIconItem>& saved,
+                                              const QVector<DesktopIconItem>& current,
+                                              int tolerancePx) {
+    return analyzeLayoutDiff(saved, current, tolerancePx).hasDiff();
 }
 
 DesktopService::DesktopService(ConfigStore& store,
@@ -79,8 +96,10 @@ bool DesktopService::saveCurrentLayout(const DisplayTopology& topology,
         return false;
     }
 
-    const auto existing = m_store.profileByFingerprint(topology.fingerprint);
+    const auto existing = m_store.defaultProfileByFingerprint(topology.fingerprint);
     LayoutProfile profile;
+    profile.isCustom = false;
+    profile.profileId = QStringLiteral("default::") + topology.fingerprint;
     profile.fingerprint = topology.fingerprint;
     if (!alias.trimmed().isEmpty()) {
         profile.alias = alias.trimmed();
@@ -102,6 +121,32 @@ bool DesktopService::saveCurrentLayout(const DisplayTopology& topology,
     }
     outSaved = profile;
     return true;
+}
+
+bool DesktopService::saveCurrentAsCustom(const DisplayTopology& topology,
+                                         const QString& customAlias,
+                                         LayoutProfile& outSaved,
+                                         QString& outError) {
+    if (!topology.isValid()) {
+        outError = QStringLiteral("当前显示器拓扑无效");
+        return false;
+    }
+    QVector<DesktopIconItem> icons;
+    QString backendName;
+    if (!listCurrentIcons(icons, backendName, outError)) {
+        return false;
+    }
+    LayoutProfile source;
+    source.fingerprint = topology.fingerprint;
+    source.readableLabel = topology.readableLabel;
+    source.savedAtIso = QDateTime::currentDateTime().toString(Qt::ISODate);
+    source.primaryWidth = topology.primaryWidth;
+    source.primaryHeight = topology.primaryHeight;
+    source.primaryDpi = topology.primaryDpi;
+    source.workRect = topology.primaryWorkRect;
+    source.icons = icons;
+
+    return m_store.duplicateAsCustomProfile(source, customAlias, outSaved, outError);
 }
 
 AutoSaveOutcome DesktopService::tryAutoSaveIfChanged(const DisplayTopology& topology,
@@ -126,7 +171,8 @@ AutoSaveOutcome DesktopService::tryAutoSaveIfChanged(const DisplayTopology& topo
         return AutoSaveOutcome::Failed;
     }
 
-    const auto existing = m_store.profileByFingerprint(topology.fingerprint);
+    // 永远只操作该屏幕的默认配置，绝不碰用户自定义/导入配置
+    const auto existing = m_store.defaultProfileByFingerprint(topology.fingerprint);
     if (!existing.has_value()) {
         if (!allowNewProfile) {
             return AutoSaveOutcome::NotNeeded;
@@ -135,12 +181,18 @@ AutoSaveOutcome DesktopService::tryAutoSaveIfChanged(const DisplayTopology& topo
         if (!allowUpdateExisting) {
             return AutoSaveOutcome::NotNeeded;
         }
-        if (!hasSignificantLayoutDiff(existing->icons, currentIcons, 2)) {
+        const LayoutDiffStats diff = analyzeLayoutDiff(existing->icons, currentIcons, 2);
+        if (!diff.hasDiff()) {
             return AutoSaveOutcome::NotNeeded;
+        }
+        if (diff.isMassShuffle()) {
+            return AutoSaveOutcome::BlockedByMassChange;
         }
     }
 
     LayoutProfile profile;
+    profile.isCustom = false;
+    profile.profileId = QStringLiteral("default::") + topology.fingerprint;
     profile.fingerprint = topology.fingerprint;
     profile.alias = (existing.has_value() && !existing->alias.isEmpty())
         ? existing->alias
@@ -160,10 +212,10 @@ AutoSaveOutcome DesktopService::tryAutoSaveIfChanged(const DisplayTopology& topo
     return existing.has_value() ? AutoSaveOutcome::UpdatedExisting : AutoSaveOutcome::SavedNewProfile;
 }
 
-RestoreResult DesktopService::restoreLayout(const QString& fingerprint,
+RestoreResult DesktopService::restoreLayout(const QString& profileIdOrFingerprint,
                                             const DisplayTopology& currentTopology) {
     RestoreResult res;
-    const auto profileOpt = m_store.profileByFingerprint(fingerprint);
+    const auto profileOpt = m_store.profileById(profileIdOrFingerprint);
     if (!profileOpt.has_value()) {
         res.errorMessage = QStringLiteral("未找到匹配的已保存布局");
         return res;
@@ -177,7 +229,6 @@ RestoreResult DesktopService::restoreLayout(const QString& fingerprint,
         return res;
     }
 
-    // 记录撤销快照（仅保存在内存，不写入磁盘配置，绝不污染已保存布局）
     QHash<QString, QPoint> snapshot;
     snapshot.reserve(currentIcons.size());
     for (const auto& icon : currentIcons) {

@@ -6,6 +6,7 @@
 #include "DisplayMonitor.h"
 #include "HotkeyManager.h"
 
+#include <QElapsedTimer>
 #include <QObject>
 #include <QTimer>
 
@@ -28,14 +29,16 @@ public:
                        QObject* parent = nullptr);
 
     void setTopologyProviderForTest(TopologyProvider provider);
+    void setMinStableMsForTest(int ms) { m_minStableMsForAutoSave = ms; }
     bool isTransitionLocked() const { return m_transitionLocked; }
     QString settledFingerprint() const { return m_settledFingerprint; }
 
 public slots:
     void saveCurrentLayout();
-    void restoreLayout(const QString& fingerprint = QString());
+    void saveCurrentAsCustomProfile(const QString& alias);
+    void restoreLayout(const QString& profileIdOrFingerprint = QString());
     void undoLastRestore();
-    void rollbackSelectedProfile(const QString& fingerprint);
+    void rollbackSelectedProfile(const QString& profileIdOrFp);
     void setAutoRestoreEnabled(bool enabled);
     void setAutostartEnabled(bool enabled);
     void applySettings(const desklock::AppSettings& newSettings, bool autostartEnabled);
@@ -69,6 +72,9 @@ private:
 
     QString m_settledFingerprint;
     bool m_transitionLocked = false;
+    QElapsedTimer m_stableClock;
+    qint64 m_settledAtMs = 0;
+    int m_minStableMsForAutoSave = 30000;
     QTimer m_newDisplaySettleTimer;
     QString m_pendingNewDisplayFp;
     DisplayTopology m_pendingNewDisplayTopo;
