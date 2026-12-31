@@ -34,16 +34,17 @@ public:
 
 signals:
     void displayChangeStarted();
+    void displayTransitionCancelled();
     void topologyChanged(const desklock::DisplayTopology& topology);
     void topologySettled(const desklock::DisplayTopology& topology);
     void taskbarCreated();
 
 private slots:
     void onDebounceTimeout();
+    void scheduleTransition();
 
 private:
     static LRESULT CALLBACK broadcastWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
-    void scheduleTransition();
     void attachScreenSignals(QScreen* screen);
 
     int m_debounceMs = 600;

@@ -5,6 +5,14 @@ All notable changes to **DeskLock** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.2] - 2026-12-31
+
+### Fixed & Hardened
+- **防外设广播锁死过渡锁**：修复 `WM_DEVICECHANGE`（如插拔 U 盘）触发过渡锁后若屏幕指纹未变化不会解锁的问题，新增 `displayTransitionCancelled()` 信号闭环解锁。
+- **异步微秒级系统回调**：`DisplayMonitor::broadcastWndProc` 与 `DesktopChangeWatcher::winEventProc` 全部改为 `Qt::QueuedConnection` 异步入队，微秒级返回给 Windows，绝不阻塞系统广播链或其他软件。
+- **防挂死超时保护**：`DesktopListViewBackend` 全部 `SendMessageW` 替换为 `SendMessageTimeoutW(..., SMTO_ABORTIFHUNG, 1500)`；`DesktopComBackend::applyPositions` 跳过已处于目标位置的图标减少桌面重绘。
+- **UI 生命周期清理与压力测试**：修复 `TrayController` 菜单析构、`MainWindow` 销毁路径与图标缓存；新增 300 次切屏 + 30 次窗口生命周期压测与 `scripts/stress-test.ps1` 60 秒真实驻留监控。
+
 ## [1.2.1] - 2026-12-31
 
 ### Added

@@ -28,6 +28,19 @@ HWND findDesktopListView() {
     return defView ? FindWindowExW(defView, nullptr, L"SysListView32", L"FolderView") : nullptr;
 }
 
+bool sendMsgWithTimeout(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR* outRes = nullptr) {
+    DWORD_PTR res = 0;
+    const LRESULT ok = SendMessageTimeoutW(
+        hwnd, msg, wp, lp, SMTO_ABORTIFHUNG | SMTO_BLOCK, 1500, &res);
+    if (ok == 0) {
+        return false;
+    }
+    if (outRes) {
+        *outRes = res;
+    }
+    return true;
+}
+
 }  // namespace
 
 bool DesktopListViewBackend::listIcons(QVector<DesktopIconItem>& outIcons, QString& outError) {
@@ -46,7 +59,13 @@ bool DesktopListViewBackend::listIcons(QVector<DesktopIconItem>& outIcons, QStri
         return false;
     }
 
-    const int count = static_cast<int>(SendMessageW(lv, LVM_GETITEMCOUNT, 0, 0));
+    DWORD_PTR rawCount = 0;
+    if (!sendMsgWithTimeout(lv, LVM_GETITEMCOUNT, 0, 0, &rawCount)) {
+        CloseHandle(hProc);
+        outError = QStringLiteral("桌面 ListView 响应超时");
+        return false;
+    }
+    const int count = static_cast<int>(rawCount);
     constexpr SIZE_T kTextMax = 512;
     void* remotePt = VirtualAllocEx(hProc, nullptr, sizeof(POINT), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     void* remoteItem = VirtualAllocEx(hProc, nullptr, sizeof(LVITEMW), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -64,7 +83,9 @@ bool DesktopListViewBackend::listIcons(QVector<DesktopIconItem>& outIcons, QStri
     outIcons.reserve(count);
     for (int i = 0; i < count; ++i) {
         POINT pt{};
-        SendMessageW(lv, LVM_GETITEMPOSITION, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(remotePt));
+        if (!sendMsgWithTimeout(lv, LVM_GETITEMPOSITION, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(remotePt))) {
+            continue;
+        }
         ReadProcessMemory(hProc, remotePt, &pt, sizeof(POINT), nullptr);
 
         LVITEMW lvi{};
@@ -74,7 +95,9 @@ bool DesktopListViewBackend::listIcons(QVector<DesktopIconItem>& outIcons, QStri
         lvi.pszText = static_cast<LPWSTR>(remoteText);
         lvi.cchTextMax = static_cast<int>(kTextMax);
         WriteProcessMemory(hProc, remoteItem, &lvi, sizeof(LVITEMW), nullptr);
-        SendMessageW(lv, LVM_GETITEMTEXTW, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(remoteItem));
+        if (!sendMsgWithTimeout(lv, LVM_GETITEMTEXTW, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(remoteItem))) {
+            continue;
+        }
 
         wchar_t buf[kTextMax]{};
         ReadProcessMemory(hProc, remoteText, buf, sizeof(buf), nullptr);
@@ -110,19 +133,20 @@ bool DesktopListViewBackend::applyPositions(const QHash<QString, QPoint>& target
         return false;
     }
 
-    SendMessageW(lv, WM_SETREDRAW, FALSE, 0);
+    sendMsgWithTimeout(lv, WM_SETREDRAW, FALSE, 0);
     for (int i = 0; i < current.size(); ++i) {
         auto it = targetPositions.constFind(current[i].id);
         if (it == targetPositions.constEnd()) {
             it = targetPositions.constFind(current[i].displayName);
         }
         if (it != targetPositions.constEnd()) {
-            SendMessageW(lv, LVM_SETITEMPOSITION32, static_cast<WPARAM>(i),
-                         MAKELPARAM(it.value().x(), it.value().y()));
-            ++outMovedCount;
+            if (sendMsgWithTimeout(lv, LVM_SETITEMPOSITION32, static_cast<WPARAM>(i),
+                                   MAKELPARAM(it.value().x(), it.value().y()))) {
+                ++outMovedCount;
+            }
         }
     }
-    SendMessageW(lv, WM_SETREDRAW, TRUE, 0);
+    sendMsgWithTimeout(lv, WM_SETREDRAW, TRUE, 0);
     RedrawWindow(lv, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
     return true;
 }

@@ -199,6 +199,13 @@ bool DesktopComBackend::applyPositions(const QHash<QString, QPoint>& targetPosit
 
         auto it = targetPositions.constFind(id);
         if (it != targetPositions.constEnd()) {
+            POINT curPt{};
+            if (SUCCEEDED(ctx.folderView->GetItemPosition(pidl, &curPt))
+                && qAbs(curPt.x - it.value().x()) <= 1
+                && qAbs(curPt.y - it.value().y()) <= 1) {
+                CoTaskMemFree(pidl);
+                continue;
+            }
             pidls.push_back(pidl);
             POINT pt{it.value().x(), it.value().y()};
             points.push_back(pt);

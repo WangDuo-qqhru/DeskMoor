@@ -28,6 +28,8 @@ GuardianController::GuardianController(ConfigStore& store,
 
     connect(&m_monitor, &DisplayMonitor::displayChangeStarted,
             this, &GuardianController::onDisplayChangeStarted);
+    connect(&m_monitor, &DisplayMonitor::displayTransitionCancelled,
+            this, &GuardianController::onDisplayTransitionCancelled);
     connect(&m_monitor, &DisplayMonitor::topologySettled,
             this, &GuardianController::onTopologySettled);
     connect(&m_watcher, &DesktopChangeWatcher::desktopChangeSettled,
@@ -232,6 +234,11 @@ void GuardianController::onDisplayChangeStarted() {
     m_newDisplaySettleTimer.stop();
     m_pendingNewDisplayFp.clear();
     m_watcher.pauseForGuard(20000);
+}
+
+void GuardianController::onDisplayTransitionCancelled() {
+    // 外设/工作区抖动后屏幕指纹未发生变化，解除过渡锁防止后续正常自动保存被永久锁死
+    m_transitionLocked = false;
 }
 
 void GuardianController::onTopologySettled(const DisplayTopology& topo) {

@@ -291,6 +291,37 @@ void applyDwmLightRoundedWindow(QWidget* window) {
 }
 
 QIcon createDeskLockIcon(int size) {
+    if (size == 64) {
+        static QIcon cached64;
+        if (!cached64.isNull()) {
+            return cached64;
+        }
+        QPixmap pm(64, 64);
+        pm.fill(Qt::transparent);
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        const qreal pad = 64 * 0.06;
+        const qreal box = 64 - 2 * pad;
+        QLinearGradient bg(pad, pad, 64 - pad, 64 - pad);
+        bg.setColorAt(0.0, QColor(59, 130, 246));
+        bg.setColorAt(1.0, QColor(14, 165, 233));
+        p.setPen(Qt::NoPen);
+        p.setBrush(bg);
+        p.drawRoundedRect(QRectF(pad, pad, box, box), 64 * 0.24, 64 * 0.24);
+        p.setBrush(QColor(255, 255, 255, 235));
+        const qreal cell = 64 * 0.21;
+        const qreal gap = 64 * 0.08;
+        const qreal start = (64 - (cell * 2 + gap)) / 2.0;
+        const qreal r = 64 * 0.05;
+        p.drawRoundedRect(QRectF(start, start, cell, cell), r, r);
+        p.drawRoundedRect(QRectF(start + cell + gap, start, cell, cell), r, r);
+        p.drawRoundedRect(QRectF(start, start + cell + gap, cell, cell), r, r);
+        p.setBrush(QColor(250, 204, 21));
+        p.drawRoundedRect(QRectF(start + cell + gap, start + cell + gap, cell, cell), r, r);
+        cached64 = QIcon(pm);
+        return cached64;
+    }
+
     QPixmap pm(size, size);
     pm.fill(Qt::transparent);
 

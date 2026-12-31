@@ -12,6 +12,7 @@ class TrayController : public QObject {
 
 public:
     explicit TrayController(QObject* parent = nullptr);
+    ~TrayController() override;
 
     void setAutoRestoreChecked(bool checked);
     void setAutostartChecked(bool checked);

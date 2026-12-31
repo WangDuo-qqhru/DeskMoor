@@ -571,6 +571,99 @@ private slots:
         QCOMPARE(mock->icons[0].pos, QPoint(600, 600));
     }
 
+    void testNonDisplayDeviceEventUnlocksTransitionLock() {
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_unlock_XXXXXX"));
+        QVERIFY(dir.isValid());
+        ConfigStore store(dir.filePath(QStringLiteral("unlock.json")));
+        auto mock = std::make_shared<MockDesktopBackend>();
+        DesktopService svc(store, mock, nullptr);
+        DisplayMonitor monitor(600);
+        DesktopChangeWatcher watcher(6, false);
+        HotkeyManager hotkeys;
+
+        GuardianController guardian(store, svc, monitor, watcher, hotkeys);
+        guardian.onDisplayChangeStarted();
+        QVERIFY(guardian.isTransitionLocked());
+
+        // 模拟插拔 U 盘等未引起屏幕指纹变化的事件结束，必须解除过渡锁
+        guardian.onDisplayTransitionCancelled();
+        QVERIFY(!guardian.isTransitionLocked());
+    }
+
+    void testStressLoopNoCrashAndWindowLifecycle() {
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_stress_XXXXXX"));
+        QVERIFY(dir.isValid());
+        ConfigStore store(dir.filePath(QStringLiteral("stress.json")));
+
+        auto mock = std::make_shared<MockDesktopBackend>();
+        for (int i = 0; i < 20; ++i) {
+            mock->icons.append({QStringLiteral("s_%1").arg(i), QStringLiteral("Item%1").arg(i), i % 2 == 0, QPoint(40 + (i % 5) * 100, 40 + (i / 5) * 100)});
+        }
+        DesktopService svc(store, mock, nullptr);
+        DisplayMonitor monitor(600);
+        DesktopChangeWatcher watcher(6, false);
+        HotkeyManager hotkeys;
+
+        MonitorSnapshot monA;
+        monA.monitorRect = QRect(0, 0, 1920, 1080);
+        monA.workRect = QRect(0, 0, 1920, 1032);
+        monA.dpi = 96;
+        monA.primary = true;
+        const DisplayTopology tA = buildDisplayTopology({monA});
+
+        MonitorSnapshot monB;
+        monB.monitorRect = QRect(0, 0, 3840, 2160);
+        monB.workRect = QRect(0, 0, 3840, 2088);
+        monB.dpi = 144;
+        monB.primary = true;
+        const DisplayTopology tB = buildDisplayTopology({monB});
+
+        QString err;
+        LayoutProfile pA, pB;
+        DisplayTopology active = tA;
+        GuardianController guardian(store, svc, monitor, watcher, hotkeys);
+        guardian.setTopologyProviderForTest([&]() { return active; });
+        guardian.setMinStableMsForTest(0);
+
+        QVERIFY(svc.saveCurrentLayout(tA, QStringLiteral("屏A"), pA, err));
+        QVERIFY(svc.saveCurrentLayout(tB, QStringLiteral("屏B"), pB, err));
+
+        // 300 次高频切屏恢复循环
+        for (int iter = 0; iter < 300; ++iter) {
+            const DisplayTopology& target = (iter % 2 == 0) ? tA : tB;
+            active = target;
+            mock->icons[0].pos = QPoint(999, 999);
+            guardian.onDisplayChangeStarted();
+            guardian.onTopologySettled(target);
+            QCOMPARE(mock->icons[0].pos, QPoint(40, 40));
+        }
+
+        // 100 次大面积乱排熔断 + 100 次小幅变动更新
+        active = tA;
+        for (int iter = 0; iter < 100; ++iter) {
+            for (int k = 0; k < 12; ++k) {
+                mock->icons[k].pos = QPoint(1200 + k * 20, 800);
+            }
+            LayoutProfile out;
+            QCOMPARE(svc.tryAutoSaveIfChanged(tA, false, true, out, err), AutoSaveOutcome::BlockedByMassChange);
+
+            for (int k = 0; k < 12; ++k) {
+                mock->icons[k].pos = QPoint(40 + (k % 5) * 100, 40 + (k / 5) * 100);
+            }
+            mock->icons[0].pos = QPoint(50 + iter * 5, 40);
+            QCOMPARE(svc.tryAutoSaveIfChanged(tA, false, true, out, err), AutoSaveOutcome::UpdatedExisting);
+        }
+
+        // 30 次主窗口反复创建、离屏渲染、关闭销毁生命周期压力测试
+        desklock::ui::applyGlobalLightStyle(*qApp);
+        for (int w = 0; w < 30; ++w) {
+            auto* win = new desklock::ui::MainWindow(store, svc, monitor, guardian);
+            win->resize(1040, 660);
+            QVERIFY(!win->grab().isNull());
+            delete win;
+        }
+    }
+
     void testOffscreenUiSmoke() {
         QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_ui_XXXXXX"));
         QVERIFY(dir.isValid());

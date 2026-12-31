@@ -1,6 +1,7 @@
 #include "DesktopChangeWatcher.h"
 
 #include <QDir>
+#include <QMetaObject>
 #include <QStandardPaths>
 
 #include <shlobj.h>
@@ -173,7 +174,7 @@ void CALLBACK DesktopChangeWatcher::winEventProc(HWINEVENTHOOK,
     if (!isDesktopListViewWindow(hwnd)) {
         return;
     }
-    s_instance->triggerObservation();
+    QMetaObject::invokeMethod(s_instance, &DesktopChangeWatcher::triggerObservation, Qt::QueuedConnection);
 }
 
 }  // namespace desklock

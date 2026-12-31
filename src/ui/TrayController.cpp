@@ -38,6 +38,14 @@ TrayController::TrayController(QObject* parent)
     m_tray->show();
 }
 
+TrayController::~TrayController() {
+    if (m_tray) {
+        m_tray->hide();
+    }
+    delete m_menu;
+    m_menu = nullptr;
+}
+
 void TrayController::setAutoRestoreChecked(bool checked) {
     m_actAutoRestore->setChecked(checked);
 }

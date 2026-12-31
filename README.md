@@ -29,11 +29,11 @@
 
 ## 下载与安装（Windows SmartScreen 说明）
 
-1. 前往 Releases 页面下载 `DeskLock-Setup-1.2.1.exe`。
+1. 前往 Releases 页面下载 `DeskLock-Setup-1.2.2.exe`。
 2. **Windows SmartScreen 提示处理**：由于个人开源软件未购买商业代码签名证书，首次运行时 Windows Defender SmartScreen 可能弹出蓝色保护框，请点击 **「更多信息」 -> 「仍要运行」**。
 3. **SHA-256 完整性校验**：可在 PowerShell 中运行以下命令比对官网公布的校验值：
    ```powershell
-   Get-FileHash .\DeskLock-Setup-1.2.1.exe -Algorithm SHA256
+   Get-FileHash .\DeskLock-Setup-1.2.2.exe -Algorithm SHA256
    ```
 
 ---
@@ -42,6 +42,7 @@
 
 | 版本 | 安装包文件名 | 体积 | SHA-256 |
 | :--- | :--- | :--- | :--- |
+| `v1.2.2` | `DeskLock-Setup-1.2.2.exe` | 8.53 MB | `9c0817c4615b728c2053775d8f9e2ce72e2594637ff29c2f592c1e1c5f36b36d` |
 | `v1.2.1` | `DeskLock-Setup-1.2.1.exe` | 8.51 MB | `9eba602778341807c25eddb7dbbee4093be1cc133d4c55e9de275c9ab4476366` |
 | `v1.2.0` | `DeskLock-Setup-1.2.0.exe` | 8.50 MB | `2da46bfe156a51299d4143f6045850bd021fc710dd38eb00fc5da79b47741615` |
 | `v1.1.1` | `DeskLock-Setup-1.1.1.exe` | 8.51 MB | `9724bf38f6c5316efb1402188442d42e7c6cfcebce556a93d43e6eb1534cadb4` |

@@ -45,6 +45,7 @@ public slots:
     void runStartupAutoSaveCheck();
 
     void onDisplayChangeStarted();
+    void onDisplayTransitionCancelled();
     void onTopologySettled(const desklock::DisplayTopology& topo);
     void onDesktopChangeSettled();
 

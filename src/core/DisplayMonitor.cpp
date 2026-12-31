@@ -4,6 +4,7 @@
 #include <shellscalingapi.h>
 
 #include <QGuiApplication>
+#include <QMetaObject>
 #include <QScreen>
 
 #include <algorithm>
@@ -200,17 +201,21 @@ LRESULT CALLBACK DisplayMonitor::broadcastWndProc(HWND hwnd, UINT msg, WPARAM wP
         switch (msg) {
         case WM_DISPLAYCHANGE:
         case WM_DPICHANGED:
+            QMetaObject::invokeMethod(self, &DisplayMonitor::scheduleTransition, Qt::QueuedConnection);
+            break;
         case WM_DEVICECHANGE:
-            self->scheduleTransition();
+            if (wParam == 0x0007 /* DBT_DEVNODES_CHANGED */) {
+                QMetaObject::invokeMethod(self, &DisplayMonitor::scheduleTransition, Qt::QueuedConnection);
+            }
             break;
         case WM_SETTINGCHANGE:
-            if (wParam == SPI_SETWORKAREA || wParam == 0) {
-                self->scheduleTransition();
+            if (wParam == SPI_SETWORKAREA) {
+                QMetaObject::invokeMethod(self, &DisplayMonitor::scheduleTransition, Qt::QueuedConnection);
             }
             break;
         default:
             if (self->m_taskbarCreatedMsg != 0 && msg == self->m_taskbarCreatedMsg) {
-                emit self->taskbarCreated();
+                QMetaObject::invokeMethod(self, [self]() { emit self->taskbarCreated(); }, Qt::QueuedConnection);
             }
             break;
         }
@@ -218,35 +223,15 @@ LRESULT CALLBACK DisplayMonitor::broadcastWndProc(HWND hwnd, UINT msg, WPARAM wP
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 
-bool DisplayMonitor::nativeEventFilter(const QByteArray& eventType, void* message, qintptr*) {
-    if (eventType != "windows_generic_MSG" && eventType != "windows_dispatcher_MSG") {
-        return false;
-    }
-    auto* msg = static_cast<MSG*>(message);
-    if (!msg) {
-        return false;
-    }
-
-    switch (msg->message) {
-    case WM_DISPLAYCHANGE:
-    case WM_DPICHANGED:
-    case WM_DEVICECHANGE:
-        scheduleTransition();
-        break;
-    case WM_SETTINGCHANGE:
-        if (msg->wParam == SPI_SETWORKAREA || msg->wParam == 0) {
-            scheduleTransition();
-        }
-        break;
-    default:
-        break;
-    }
+bool DisplayMonitor::nativeEventFilter(const QByteArray&, void*, qintptr*) {
+    // 统一由不可见顶层广播窗口与 QScreen 信号双保险异步接收，避免重复触发
     return false;
 }
 
 void DisplayMonitor::onDebounceTimeout() {
     DisplayTopology updated = queryCurrentDisplayTopology();
     if (!updated.isValid()) {
+        emit displayTransitionCancelled();
         return;
     }
 
@@ -260,6 +245,8 @@ void DisplayMonitor::onDebounceTimeout() {
     if (fpChanged) {
         m_lastSettledFingerprint = m_currentTopology.fingerprint;
         emit topologySettled(m_currentTopology);
+    } else {
+        emit displayTransitionCancelled();
     }
 }
 

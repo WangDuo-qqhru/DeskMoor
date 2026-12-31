@@ -157,7 +157,6 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
         desktopWatcher.rebindHook();
         if (!mainWindow) {
             mainWindow = new desklock::ui::MainWindow(store, service, displayMonitor, guardian);
-            mainWindow->setAttribute(Qt::WA_DeleteOnClose, true);
             QObject::connect(mainWindow, &desklock::ui::MainWindow::hiddenToTray, &app, [&mainWindow]() {
                 if (mainWindow) {
                     mainWindow->deleteLater();
