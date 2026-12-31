@@ -121,3 +121,14 @@ target_link_libraries(desklock_tests PRIVATE
     dwmapi
 )
 add_test(NAME desklock_tests COMMAND desklock_tests)
+
+add_executable(desklock_screenshots
+    scripts/render-screenshots.cpp
+    ${UI_SOURCES}
+)
+target_link_libraries(desklock_screenshots PRIVATE
+    desklock_core
+    Qt6::Widgets
+    Qt6::Svg
+    dwmapi
+)

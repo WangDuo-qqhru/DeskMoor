@@ -1,6 +1,64 @@
 # DeskLock — 多分辨率桌面布局守护
 
-**DeskLock** 是一款轻量、零广告的 Windows 桌面图标布局守护工具，专为**多显示器 / 不同分辨率与 DPI 缩放（如 4K@150% 外接屏与 1080p@100% 笔记本屏）来回切换**场景打造。
+> 开源仓库：[https://github.com/WangDuo-qqhru/DeskLock](https://github.com/WangDuo-qqhru/DeskLock)  
+> 轻量、零广告、原生 C++20 / Qt 6 实现的 Windows 桌面图标布局守护工具（后台常驻私有内存约 4.3 MB，待机 0% CPU），专为笔记本与外接多分辨率显示器来回切换场景打造。
+
+---
+
+## 界面预览
+
+| 主界面 · 可视化布局微缩预览与双轨配置列表 |
+| :---: |
+| ![DeskLock 主界面预览](docs/screenshots/main-window.png) |
+
+| 设置与快捷键中心（含未保存修改高亮提醒） | 首次启动通透引导 |
+| :---: | :---: |
+| ![DeskLock 设置中心](docs/screenshots/settings-dialog.png) | ![DeskLock 新手引导](docs/screenshots/onboarding-guide.png) |
+
+---
+
+## 典型多屏切换场景示例
+
+| 切换场景 | DeskLock 自动行为 | 说明 |
+| :--- | :--- | :--- |
+| **笔记本单屏 → 外接 4K 扩展双屏** | **600ms 内优先恢复** `4K + 1080p` 默认布局，2 秒后静默二次校对 | 摆在扩展副屏上的图标原样保留在副屏，绝不拉回主屏 |
+| **扩展双屏 → 仅 4K 单屏（未曾单独保存）** | **两级兜底**先借用 `4K` 主屏布局归位，稳定 15 秒后再为单屏独立建档 | 原本在副屏的图标自动放回主屏空位，不掉出屏幕外 |
+| **外接投影仪「复制模式」** | 自动识别 `[复制]`，按当前实际生效逻辑分辨率与 DPI 匹配布局 | 不重复创建多余配置 |
+| **全屏游戏 / PPT 演示临时改分辨率** | 检测全屏独占/勿扰态，**跳过自动建档与通知弹窗** | 防止游戏拉伸分辨率污染桌面布局 |
+| **稳定使用 30 秒后小幅整理 vs 系统异常挤乱** | 小幅整理自动更新当前屏幕默认配置并保留上一版备份；**≥40% 图标同时乱移直接熔断** | 支持随时点击「回退上一版保存」还原 |
+| **导入或「另存」个人专属布局** | 生成独立 `custom::` 配置，与系统按分辨率记忆的默认配置**完全隔离** | 支持自由重命名与一键切换 |
+
+---
+
+## 脱敏配置结构示例
+
+配置文件以原子写入方式持久化在 `%LOCALAPPDATA%\DeskLock\config.json`（以下为虚构示例）：
+
+```json
+{
+  "schemaVersion": 1,
+  "app": "DeskLock",
+  "settings": {
+    "autoRestoreOnDisplayChange": true,
+    "autoSaveOnNewDisplay": true,
+    "autoSaveOnDesktopChange": true,
+    "debounceMs": 600,
+    "newIconPolicy": 0
+  },
+  "profiles": [
+    {
+      "profileId": "default::P_3840x2160@144__S_1920x1080@96",
+      "isCustom": false,
+      "alias": "办公外接 4K 双屏",
+      "readableLabel": "3840×2160 (150%) + 1920×1080 (100%)",
+      "icons": [
+        { "id": "sample::work", "name": "工作文档", "isFolder": true, "x": 36, "y": 36 },
+        { "id": "sample::sec1", "name": "副屏参考文档", "isFolder": true, "x": 3980, "y": 48 }
+      ]
+    }
+  ]
+}
+```
 
 ---
 

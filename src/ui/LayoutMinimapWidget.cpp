@@ -51,6 +51,11 @@ QRectF LayoutMinimapWidget::computeCanvasRect() const {
     return QRectF(x, y, w, h);
 }
 
+void LayoutMinimapWidget::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    rebuildTiles();
+}
+
 void LayoutMinimapWidget::rebuildTiles() {
     m_tiles.clear();
     if (!m_profile.has_value()) {

@@ -89,7 +89,7 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
 
     auto* leftCard = new QFrame(central);
     leftCard->setObjectName(QStringLiteral("GlassCard"));
-    leftCard->setFixedWidth(320);
+    leftCard->setFixedWidth(346);
     auto* leftLay = new QVBoxLayout(leftCard);
     leftLay->setContentsMargins(14, 14, 14, 14);
     leftLay->setSpacing(10);
@@ -101,9 +101,12 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     btnSaveCustom->setToolTip(QStringLiteral("将当前桌面另存为一份独立的自定义布局，不与默认配置重合"));
     auto* btnImport = new QPushButton(QStringLiteral("导入"), leftCard);
     auto* btnExport = new QPushButton(QStringLiteral("导出"), leftCard);
-    btnSaveCustom->setFixedWidth(48);
-    btnImport->setFixedWidth(48);
-    btnExport->setFixedWidth(48);
+    btnSaveCustom->setMinimumWidth(52);
+    btnImport->setMinimumWidth(52);
+    btnExport->setMinimumWidth(52);
+    btnSaveCustom->setStyleSheet(QStringLiteral("padding: 6px 10px;"));
+    btnImport->setStyleSheet(QStringLiteral("padding: 6px 10px;"));
+    btnExport->setStyleSheet(QStringLiteral("padding: 6px 10px;"));
     leftHeader->addWidget(leftTitle);
     leftHeader->addStretch();
     leftHeader->addWidget(btnSaveCustom);
@@ -114,6 +117,7 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     m_profileList = new QListWidget(leftCard);
     m_profileList->setTextElideMode(Qt::ElideNone);
     m_profileList->setWordWrap(true);
+    m_profileList->setUniformItemSizes(false);
     m_profileList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     leftLay->addWidget(m_profileList, 1);
 
