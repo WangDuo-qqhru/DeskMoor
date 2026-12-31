@@ -24,6 +24,7 @@ public:
     int debounceSec() const { return m_debounceSec; }
 
     void pauseForGuard(int guardMs);
+    void clearGuardForTest() { m_guardUntilMs = 0; }
     bool isGuarded() const;
 
     void triggerObservation();

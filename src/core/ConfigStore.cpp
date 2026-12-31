@@ -32,10 +32,10 @@ QRect jsonToRect(const QJsonObject& obj) {
                  obj.value(QStringLiteral("h")).toInt());
 }
 
-QJsonObject profileToJson(const LayoutProfile& p) {
-    QJsonArray iconsArr;
-    for (const auto& icon : p.icons) {
-        iconsArr.append(QJsonObject{
+QJsonArray iconsToJsonArray(const QVector<DesktopIconItem>& icons) {
+    QJsonArray arr;
+    for (const auto& icon : icons) {
+        arr.append(QJsonObject{
             {QStringLiteral("id"), icon.id},
             {QStringLiteral("name"), icon.displayName},
             {QStringLiteral("isFolder"), icon.isFolder},
@@ -43,7 +43,28 @@ QJsonObject profileToJson(const LayoutProfile& p) {
             {QStringLiteral("y"), icon.pos.y()}
         });
     }
-    return QJsonObject{
+    return arr;
+}
+
+QVector<DesktopIconItem> jsonArrayToIcons(const QJsonArray& arr) {
+    QVector<DesktopIconItem> list;
+    list.reserve(arr.size());
+    for (const auto& val : arr) {
+        const QJsonObject o = val.toObject();
+        DesktopIconItem item;
+        item.id = o.value(QStringLiteral("id")).toString();
+        item.displayName = o.value(QStringLiteral("name")).toString();
+        item.isFolder = o.value(QStringLiteral("isFolder")).toBool();
+        item.pos = QPoint(o.value(QStringLiteral("x")).toInt(), o.value(QStringLiteral("y")).toInt());
+        if (!item.id.isEmpty() || !item.displayName.isEmpty()) {
+            list.append(item);
+        }
+    }
+    return list;
+}
+
+QJsonObject profileToJson(const LayoutProfile& p) {
+    QJsonObject obj{
         {QStringLiteral("fingerprint"), p.fingerprint},
         {QStringLiteral("alias"), p.alias},
         {QStringLiteral("readableLabel"), p.readableLabel},
@@ -52,8 +73,13 @@ QJsonObject profileToJson(const LayoutProfile& p) {
         {QStringLiteral("primaryHeight"), p.primaryHeight},
         {QStringLiteral("primaryDpi"), p.primaryDpi},
         {QStringLiteral("workRect"), rectToJson(p.workRect)},
-        {QStringLiteral("icons"), iconsArr}
+        {QStringLiteral("icons"), iconsToJsonArray(p.icons)}
     };
+    if (!p.previousIcons.isEmpty()) {
+        obj.insert(QStringLiteral("previousIcons"), iconsToJsonArray(p.previousIcons));
+        obj.insert(QStringLiteral("previousSavedAtIso"), p.previousSavedAtIso);
+    }
+    return obj;
 }
 
 LayoutProfile jsonToProfile(const QJsonObject& obj) {
@@ -66,20 +92,9 @@ LayoutProfile jsonToProfile(const QJsonObject& obj) {
     p.primaryHeight = obj.value(QStringLiteral("primaryHeight")).toInt();
     p.primaryDpi = obj.value(QStringLiteral("primaryDpi")).toInt(96);
     p.workRect = jsonToRect(obj.value(QStringLiteral("workRect")).toObject());
-
-    const QJsonArray iconsArr = obj.value(QStringLiteral("icons")).toArray();
-    p.icons.reserve(iconsArr.size());
-    for (const auto& val : iconsArr) {
-        const QJsonObject o = val.toObject();
-        DesktopIconItem item;
-        item.id = o.value(QStringLiteral("id")).toString();
-        item.displayName = o.value(QStringLiteral("name")).toString();
-        item.isFolder = o.value(QStringLiteral("isFolder")).toBool();
-        item.pos = QPoint(o.value(QStringLiteral("x")).toInt(), o.value(QStringLiteral("y")).toInt());
-        if (!item.id.isEmpty() || !item.displayName.isEmpty()) {
-            p.icons.append(item);
-        }
-    }
+    p.icons = jsonArrayToIcons(obj.value(QStringLiteral("icons")).toArray());
+    p.previousIcons = jsonArrayToIcons(obj.value(QStringLiteral("previousIcons")).toArray());
+    p.previousSavedAtIso = obj.value(QStringLiteral("previousSavedAtIso")).toString();
     return p;
 }
 
@@ -117,7 +132,7 @@ AppSettings jsonToSettings(const QJsonObject& obj) {
         s.autoSaveDebounceSec = qBound(2, obj.value(QStringLiteral("autoSaveDebounceSec")).toInt(6), 30);
     }
     if (obj.contains(QStringLiteral("debounceMs"))) {
-        s.debounceMs = qBound(200, obj.value(QStringLiteral("debounceMs")).toInt(1500), 10000);
+        s.debounceMs = qBound(200, obj.value(QStringLiteral("debounceMs")).toInt(600), 10000);
     }
     if (obj.contains(QStringLiteral("newIconPolicy"))) {
         const int policy = obj.value(QStringLiteral("newIconPolicy")).toInt(0);
@@ -218,7 +233,7 @@ std::optional<LayoutProfile> ConfigStore::profileByFingerprint(const QString& fi
     return std::nullopt;
 }
 
-bool ConfigStore::upsertProfile(const LayoutProfile& profile, QString& outError) {
+bool ConfigStore::upsertProfile(const LayoutProfile& profile, QString& outError, bool preserveBackup) {
     if (!profile.isValid()) {
         outError = QStringLiteral("无效的布局指纹");
         return false;
@@ -227,7 +242,12 @@ bool ConfigStore::upsertProfile(const LayoutProfile& profile, QString& outError)
     bool updated = false;
     for (auto& existing : m_profiles) {
         if (existing.fingerprint == profile.fingerprint) {
-            existing = profile;
+            LayoutProfile next = profile;
+            if (preserveBackup && !existing.icons.isEmpty()) {
+                next.previousIcons = existing.icons;
+                next.previousSavedAtIso = existing.savedAtIso;
+            }
+            existing = std::move(next);
             updated = true;
             break;
         }
@@ -236,6 +256,30 @@ bool ConfigStore::upsertProfile(const LayoutProfile& profile, QString& outError)
         m_profiles.append(profile);
     }
     return saveLocked(outError);
+}
+
+bool ConfigStore::rollbackProfileToPrevious(const QString& fingerprint,
+                                            LayoutProfile& outRolledBack,
+                                            QString& outError) {
+    std::unique_lock lock(m_mutex);
+    for (auto& existing : m_profiles) {
+        if (existing.fingerprint == fingerprint) {
+            if (existing.previousIcons.isEmpty()) {
+                outError = QStringLiteral("该布局档暂无上一版备份可回退");
+                return false;
+            }
+            QVector<DesktopIconItem> tmpIcons = std::move(existing.icons);
+            QString tmpTime = std::move(existing.savedAtIso);
+            existing.icons = std::move(existing.previousIcons);
+            existing.savedAtIso = std::move(existing.previousSavedAtIso);
+            existing.previousIcons = std::move(tmpIcons);
+            existing.previousSavedAtIso = std::move(tmpTime);
+            outRolledBack = existing;
+            return saveLocked(outError);
+        }
+    }
+    outError = QStringLiteral("未找到目标布局档");
+    return false;
 }
 
 bool ConfigStore::renameProfile(const QString& fingerprint, const QString& newAlias, QString& outError) {

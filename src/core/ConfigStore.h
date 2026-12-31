@@ -22,7 +22,8 @@ public:
 
     QVector<LayoutProfile> profiles() const;
     std::optional<LayoutProfile> profileByFingerprint(const QString& fingerprint) const;
-    bool upsertProfile(const LayoutProfile& profile, QString& outError);
+    bool upsertProfile(const LayoutProfile& profile, QString& outError, bool preserveBackup = true);
+    bool rollbackProfileToPrevious(const QString& fingerprint, LayoutProfile& outRolledBack, QString& outError);
     bool renameProfile(const QString& fingerprint, const QString& newAlias, QString& outError);
     bool removeProfile(const QString& fingerprint, QString& outError);
 

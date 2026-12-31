@@ -55,6 +55,12 @@ struct LayoutProfile {
     int primaryDpi = 96;
     QRect workRect;
     QVector<DesktopIconItem> icons;
+    QVector<DesktopIconItem> previousIcons;
+    QString previousSavedAtIso;
+
+    bool hasPreviousBackup() const {
+        return !previousIcons.isEmpty();
+    }
 
     bool isValid() const {
         return !fingerprint.isEmpty();
@@ -81,7 +87,7 @@ struct AppSettings {
     bool autoSaveOnNewDisplay = true;
     bool autoSaveOnDesktopChange = true;
     int autoSaveDebounceSec = 6;
-    int debounceMs = 1500;
+    int debounceMs = 600;
     NewIconPolicy newIconPolicy = NewIconPolicy::AvoidOverlap;
     bool closeToTray = true;
     bool showToastNotifications = true;

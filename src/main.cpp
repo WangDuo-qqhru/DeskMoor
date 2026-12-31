@@ -188,6 +188,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
     app.installNativeEventFilter(&hotkeyManager);
     app.installNativeEventFilter(&sysFilter);
 
+    QObject::connect(&displayMonitor, &desklock::DisplayMonitor::taskbarCreated,
+                     &desktopWatcher, &desklock::DesktopChangeWatcher::rebindHook);
+
     QObject::connect(&hotkeyManager, &desklock::HotkeyManager::saveRequested,
                      &guardian, &desklock::GuardianController::saveCurrentLayout);
     QObject::connect(&hotkeyManager, &desklock::HotkeyManager::restoreRequested,

@@ -5,6 +5,17 @@ All notable changes to **DeskLock** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-31
+
+### Fixed
+- **彻底修复切屏时序竞态与误覆盖 Bug**：
+  - `DisplayMonitor` 新增不可见顶层广播窗口（`WS_EX_TOOLWINDOW`）+ `QGuiApplication`/`QScreen` 信号双保险，彻底解决无主窗体后台模式下漏收 `WM_DISPLAYCHANGE` / `WM_SETTINGCHANGE` 广播的问题。
+  - `GuardianController` 引入切屏过渡锁（`m_transitionLocked`）与指纹强校验门禁：切屏瞬间无限期封锁自动保存，恢复已保存屏幕后自动开启 15 秒冷静保护窗；若稳定期回调发现实时屏幕指纹已变更，立即拦截保存并转为优先执行切屏恢复。
+  - 默认切屏防抖缩短至 `600ms`，切到已记录显示器时第一时间优先恢复旧布局；切换到未记录的新分辨率则延迟 `15 秒` 确认稳定未切走后再建档，避免过渡分辨率闪烁误存。
+
+### Added
+- **上一版布局自动备份与一键回退**：每次更新保存某屏幕布局时，自动在 `config.json` 中保留覆盖前的 `previousIcons` 备份；主界面新增「回退上一版保存」按钮，若旧版被误覆盖可一键还原并应用到桌面。
+
 ## [1.1.1] - 2026-12-31
 
 ### Performance

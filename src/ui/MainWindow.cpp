@@ -166,10 +166,14 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     m_btnRestore = new QPushButton(QStringLiteral("立即恢复此布局"), rightCard);
     m_btnUndo = new QPushButton(QStringLiteral("撤销上次恢复"), rightCard);
     m_btnUndo->setEnabled(m_service.canUndoLastRestore());
+    m_btnRollbackSaved = new QPushButton(QStringLiteral("回退上一版保存"), rightCard);
+    m_btnRollbackSaved->setToolTip(QStringLiteral("若当前布局被意外覆盖，点击可一键还原到上一次保存的版本"));
+    m_btnRollbackSaved->setEnabled(false);
 
     actionRow->addWidget(m_btnSave);
     actionRow->addWidget(m_btnRestore);
     actionRow->addWidget(m_btnUndo);
+    actionRow->addWidget(m_btnRollbackSaved);
     actionRow->addStretch();
     rightLay->addLayout(actionRow);
 
@@ -212,6 +216,7 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     connect(m_btnSave, &QPushButton::clicked, &m_guardian, &GuardianController::saveCurrentLayout);
     connect(m_btnRestore, &QPushButton::clicked, this, &MainWindow::onRestoreClicked);
     connect(m_btnUndo, &QPushButton::clicked, &m_guardian, &GuardianController::undoLastRestore);
+    connect(m_btnRollbackSaved, &QPushButton::clicked, this, &MainWindow::onRollbackSavedClicked);
     connect(m_btnModeMinimap, &QPushButton::clicked, this, [this]() { onSwitchPreviewMode(0); });
     connect(m_btnModeTable, &QPushButton::clicked, this, [this]() { onSwitchPreviewMode(1); });
 
@@ -271,6 +276,16 @@ void MainWindow::onRestoreClicked() {
         targetFp = item->data(Qt::UserRole).toString();
     }
     m_guardian.restoreLayout(targetFp);
+}
+
+void MainWindow::onRollbackSavedClicked() {
+    QString targetFp;
+    if (auto* item = m_profileList->currentItem()) {
+        targetFp = item->data(Qt::UserRole).toString();
+    }
+    if (!targetFp.isEmpty()) {
+        m_guardian.rollbackSelectedProfile(targetFp);
+    }
 }
 
 void MainWindow::onProfilesUpdated(const QString& focusFingerprint) {
@@ -452,6 +467,7 @@ void MainWindow::refreshPreviewArea() {
         m_minimap->setProfile(std::nullopt, false);
         m_iconTable->setRowCount(0);
         m_btnRestore->setEnabled(false);
+        m_btnRollbackSaved->setEnabled(false);
         return;
     }
 
@@ -460,11 +476,13 @@ void MainWindow::refreshPreviewArea() {
     if (!prof.has_value()) {
         m_minimap->setProfile(std::nullopt, false);
         m_btnRestore->setEnabled(false);
+        m_btnRollbackSaved->setEnabled(false);
         return;
     }
 
     const bool isLive = (fp == m_monitor.currentTopology().fingerprint);
     m_btnRestore->setEnabled(true);
+    m_btnRollbackSaved->setEnabled(prof->hasPreviousBackup());
     m_previewTitle->setText(prof->alias.isEmpty() ? prof->readableLabel : prof->alias);
     const QDateTime dt = QDateTime::fromString(prof->savedAtIso, Qt::ISODate);
     m_previewMeta->setText(QStringLiteral("%1 | %2 个图标 | 保存于 %3")

@@ -134,7 +134,7 @@ SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
     m_chkAutoRestore->setChecked(m_savedSettings.autoRestoreOnDisplayChange);
     genLay->addWidget(m_chkAutoRestore);
 
-    m_chkAutoSaveNewDisplay = new QCheckBox(QStringLiteral("切换到未记录的新分辨率时，自动保存初始布局并右下角提示"), genCard);
+    m_chkAutoSaveNewDisplay = new QCheckBox(QStringLiteral("切换到未记录的新分辨率稳定 15 秒后，自动保存初始布局并提示"), genCard);
     m_chkAutoSaveNewDisplay->setChecked(m_savedSettings.autoSaveOnNewDisplay);
     genLay->addWidget(m_chkAutoSaveNewDisplay);
 
@@ -145,12 +145,12 @@ SettingsDialog::SettingsDialog(const desklock::AppSettings& currentSettings,
     auto* rowDebounce = new QHBoxLayout();
     rowDebounce->addWidget(new QLabel(QStringLiteral("切屏防抖延迟："), genCard));
     m_cmbDebounce = new QComboBox(genCard);
-    m_cmbDebounce->addItem(QStringLiteral("0.8 秒（快速）"), 800);
-    m_cmbDebounce->addItem(QStringLiteral("1.5 秒（推荐）"), 1500);
-    m_cmbDebounce->addItem(QStringLiteral("2.5 秒（稳妥）"), 2500);
-    m_cmbDebounce->addItem(QStringLiteral("3.0 秒（慢速接口）"), 3000);
+    m_cmbDebounce->addItem(QStringLiteral("0.6 秒（极速推荐）"), 600);
+    m_cmbDebounce->addItem(QStringLiteral("1.0 秒（均衡）"), 1000);
+    m_cmbDebounce->addItem(QStringLiteral("1.5 秒（稳妥）"), 1500);
+    m_cmbDebounce->addItem(QStringLiteral("2.5 秒（慢速接口）"), 2500);
     const int dIdx = m_cmbDebounce->findData(m_savedSettings.debounceMs);
-    m_cmbDebounce->setCurrentIndex(dIdx >= 0 ? dIdx : 1);
+    m_cmbDebounce->setCurrentIndex(dIdx >= 0 ? dIdx : 0);
     rowDebounce->addWidget(m_cmbDebounce);
     rowDebounce->addStretch();
     genLay->addLayout(rowDebounce);

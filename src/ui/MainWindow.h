@@ -41,6 +41,7 @@ protected:
 
 private slots:
     void onRestoreClicked();
+    void onRollbackSavedClicked();
     void onProfilesUpdated(const QString& focusFingerprint);
     void onTopologyChanged(const desklock::DisplayTopology& topo);
     void onProfileSelectionChanged();
@@ -83,6 +84,7 @@ private:
     QPushButton* m_btnSave = nullptr;
     QPushButton* m_btnRestore = nullptr;
     QPushButton* m_btnUndo = nullptr;
+    QPushButton* m_btnRollbackSaved = nullptr;
     QPushButton* m_btnRename = nullptr;
     QPushButton* m_btnDelete = nullptr;
 

@@ -308,7 +308,7 @@ private slots:
 
         GuardianController guardian(store, svc, monitor, watcher, hotkeys);
 
-        // 1. 切到新分辨率 -> 自动保存初始布局 + 切屏保护窗激活
+        // 1. 切到新分辨率 -> 进入 15s 稳定确认期，不立即覆写或建档，且保护窗激活
         MonitorSnapshot mNew;
         mNew.monitorRect = QRect(0, 0, 1920, 1080);
         mNew.workRect = QRect(0, 0, 1920, 1032);
@@ -317,7 +317,7 @@ private slots:
         const DisplayTopology tNew = buildDisplayTopology({mNew});
 
         guardian.onTopologySettled(tNew);
-        QVERIFY(store.profileByFingerprint(tNew.fingerprint).has_value());
+        QVERIFY(!store.profileByFingerprint(tNew.fingerprint).has_value());
         QVERIFY(watcher.isGuarded());
 
         // 2. 切回已存在布局的屏幕 -> 自动恢复，不覆写旧布局
@@ -348,6 +348,118 @@ private slots:
         // 3. 撤销恢复
         guardian.undoLastRestore();
         QCOMPARE(mock->icons[0].pos, QPoint(800, 800));
+    }
+
+    void testCutScreenRaceNeverOverwritesTargetProfile() {
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_race_XXXXXX"));
+        QVERIFY(dir.isValid());
+        ConfigStore store(dir.filePath(QStringLiteral("race.json")));
+
+        auto mock = std::make_shared<MockDesktopBackend>();
+        DesktopService svc(store, mock, nullptr);
+        DisplayMonitor monitor(600);
+        DesktopChangeWatcher watcher(6, false);
+        HotkeyManager hotkeys;
+
+        MonitorSnapshot monLaptop;
+        monLaptop.monitorRect = QRect(0, 0, 1920, 1080);
+        monLaptop.workRect = QRect(0, 0, 1920, 1032);
+        monLaptop.dpi = 96;
+        monLaptop.primary = true;
+        const DisplayTopology tLaptop = buildDisplayTopology({monLaptop});
+
+        MonitorSnapshot mon4K;
+        mon4K.monitorRect = QRect(0, 0, 3840, 2160);
+        mon4K.workRect = QRect(0, 0, 3840, 2088);
+        mon4K.dpi = 144;
+        mon4K.primary = true;
+        const DisplayTopology t4K = buildDisplayTopology({mon4K});
+
+        LayoutProfile pLaptop;
+        pLaptop.fingerprint = tLaptop.fingerprint;
+        pLaptop.alias = QStringLiteral("笔记本");
+        pLaptop.readableLabel = tLaptop.readableLabel;
+        pLaptop.primaryWidth = 1920;
+        pLaptop.primaryHeight = 1080;
+        pLaptop.primaryDpi = 96;
+        pLaptop.workRect = tLaptop.primaryWorkRect;
+        pLaptop.icons = {{QStringLiteral("f1"), QStringLiteral("App"), false, QPoint(20, 20)}};
+
+        LayoutProfile p4K;
+        p4K.fingerprint = t4K.fingerprint;
+        p4K.alias = QStringLiteral("外接 4K");
+        p4K.readableLabel = t4K.readableLabel;
+        p4K.primaryWidth = 3840;
+        p4K.primaryHeight = 2160;
+        p4K.primaryDpi = 144;
+        p4K.workRect = t4K.primaryWorkRect;
+        p4K.icons = {{QStringLiteral("f1"), QStringLiteral("App"), false, QPoint(500, 300)}};
+
+        QString err;
+        QVERIFY(store.upsertProfile(pLaptop, err));
+        QVERIFY(store.upsertProfile(p4K, err));
+
+        DisplayTopology currentMockTopo = tLaptop;
+        GuardianController guardian(store, svc, monitor, watcher, hotkeys);
+        guardian.setTopologyProviderForTest([&]() { return currentMockTopo; });
+        guardian.onTopologySettled(tLaptop);
+        watcher.clearGuardForTest(); // 模拟已稳定使用超过 15 秒保护窗
+
+        // 模拟：刚从笔记本切到外接 4K，桌面图标被系统挤乱到了 (10, 10)，
+        // 且假定 onDesktopChangeSettled 在 onTopologySettled 之前抢先触发
+        currentMockTopo = t4K;
+        mock->icons = {{QStringLiteral("f1"), QStringLiteral("App"), false, QPoint(10, 10)}};
+        guardian.onDesktopChangeSettled();
+
+        // 断言：4K 的配置 (500, 300) 绝未被 (10, 10) 覆盖，且直接把桌面恢复回 (500, 300)！
+        QCOMPARE(store.profileByFingerprint(t4K.fingerprint)->icons[0].pos, QPoint(500, 300));
+        QCOMPARE(mock->icons[0].pos, QPoint(500, 300));
+    }
+
+    void testTransitionLockAndPreviousBackupRollback() {
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_rb_XXXXXX"));
+        QVERIFY(dir.isValid());
+        ConfigStore store(dir.filePath(QStringLiteral("rb.json")));
+
+        auto mock = std::make_shared<MockDesktopBackend>();
+        mock->icons = {{QStringLiteral("f1"), QStringLiteral("Docs"), true, QPoint(40, 40)}};
+        DesktopService svc(store, mock, nullptr);
+        DisplayMonitor monitor(600);
+        DesktopChangeWatcher watcher(6, false);
+        HotkeyManager hotkeys;
+
+        MonitorSnapshot mon;
+        mon.monitorRect = QRect(0, 0, 2560, 1440);
+        mon.workRect = QRect(0, 0, 2560, 1392);
+        mon.dpi = 96;
+        mon.primary = true;
+        const DisplayTopology topo = buildDisplayTopology({mon});
+
+        GuardianController guardian(store, svc, monitor, watcher, hotkeys);
+        guardian.setTopologyProviderForTest([&]() { return topo; });
+
+        guardian.saveCurrentLayout();
+        QCOMPARE(store.profileByFingerprint(topo.fingerprint)->icons[0].pos, QPoint(40, 40));
+
+        // 切屏过渡锁开启时，即使触发桌面变动也绝不保存
+        guardian.onDisplayChangeStarted();
+        QVERIFY(guardian.isTransitionLocked());
+        mock->icons[0].pos = QPoint(999, 999);
+        guardian.onDesktopChangeSettled();
+        QCOMPARE(store.profileByFingerprint(topo.fingerprint)->icons[0].pos, QPoint(40, 40));
+
+        // 解除过渡并重新保存新版 (300, 300)，检查 previousIcons 保留了 (40, 40)
+        guardian.saveCurrentLayout();
+        const auto updated = store.profileByFingerprint(topo.fingerprint);
+        QVERIFY(updated.has_value());
+        QVERIFY(updated->hasPreviousBackup());
+        QCOMPARE(updated->icons[0].pos, QPoint(999, 999));
+        QCOMPARE(updated->previousIcons[0].pos, QPoint(40, 40));
+
+        // 一键回退上一版保存，应还原到 (40, 40) 并应用到桌面
+        guardian.rollbackSelectedProfile(topo.fingerprint);
+        QCOMPARE(store.profileByFingerprint(topo.fingerprint)->icons[0].pos, QPoint(40, 40));
+        QCOMPARE(mock->icons[0].pos, QPoint(40, 40));
     }
 
     void testOffscreenUiSmoke() {

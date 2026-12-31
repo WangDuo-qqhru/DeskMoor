@@ -8,7 +8,7 @@
 
 - **按显示器拓扑指纹分档锁定**：同时识别主副屏物理分辨率、DPI 缩放与排布，各存各的完美布局。
 - **官方 `IFolderView` COM 主引擎**：零跨进程内存注入，原生适配 Windows 11，支持批量无闪烁归位与「自动排列图标」冲突检测及一键关闭。
-- **新分辨率首次自动保存 & 变动自动跟随**：首次切换到未记录的新分辨率时自动保存初始布局并右下角提示；稳定使用期间整理或增删桌面图标后自动更新当前布局并提示（内置切屏防误存保护窗）。
+- **防误覆盖状态机 & 一键回退备份**：切屏瞬间优先 600ms 极速恢复已记录屏幕布局，过渡期严格锁定禁止自动保存；每次更新布局自动保留上一版备份，支持主界面一键「回退上一版保存」。
 - **可视化微缩预览画布（Minimap）**：按真实屏幕比例绘制图标位置与文件夹区分色块，悬停即可查看名称与坐标。
 - **新增文件避让 & 撤销保护**：新放到桌面的文件自动扫描空白网格避让重叠；每次恢复前保留内存快照，支持一键「撤销上次恢复」。
 - **极致低资源后台守护**：纯 C++20 原生实现、零高频轮询；`--autostart` 开机零窗体懒加载 + 关闭窗口销毁回收，事件钩子仅绑定桌面 `explorer.exe` PID（实测常驻物理工作集仅 **0.83 MB**）。
@@ -29,11 +29,11 @@
 
 ## 下载与安装（Windows SmartScreen 说明）
 
-1. 前往 Releases 页面下载 `DeskLock-Setup-1.1.1.exe`。
+1. 前往 Releases 页面下载 `DeskLock-Setup-1.2.0.exe`。
 2. **Windows SmartScreen 提示处理**：由于个人开源软件未购买商业代码签名证书，首次运行时 Windows Defender SmartScreen 可能弹出蓝色保护框，请点击 **「更多信息」 -> 「仍要运行」**。
 3. **SHA-256 完整性校验**：可在 PowerShell 中运行以下命令比对官网公布的校验值：
    ```powershell
-   Get-FileHash .\DeskLock-Setup-1.1.1.exe -Algorithm SHA256
+   Get-FileHash .\DeskLock-Setup-1.2.0.exe -Algorithm SHA256
    ```
 
 ---
@@ -42,6 +42,7 @@
 
 | 版本 | 安装包文件名 | 体积 | SHA-256 |
 | :--- | :--- | :--- | :--- |
+| `v1.2.0` | `DeskLock-Setup-1.2.0.exe` | 8.50 MB | `2da46bfe156a51299d4143f6045850bd021fc710dd38eb00fc5da79b47741615` |
 | `v1.1.1` | `DeskLock-Setup-1.1.1.exe` | 8.51 MB | `9724bf38f6c5316efb1402188442d42e7c6cfcebce556a93d43e6eb1534cadb4` |
 | `v1.1.0` | `DeskLock-Setup-1.1.0.exe` | 8.50 MB | `9837d55fbb6656c7dda8aa2241262ddbe0158d8171e4edebe77dcf42ef63e926` |
 | `v1.0.0` | `DeskLock-Setup-1.0.0.exe` | 8.51 MB | `aa5e6294d99d5f1685c01e251cb73f9c22693b58276ae66eeae985b661a5ea21` |

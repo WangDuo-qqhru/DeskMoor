@@ -3,11 +3,16 @@
 #include <windows.h>
 #include <shellscalingapi.h>
 
+#include <QGuiApplication>
+#include <QScreen>
+
 #include <algorithm>
 
 namespace desklock {
 
 namespace {
+
+constexpr wchar_t kBroadcastWndClass[] = L"DeskLock_DisplayBroadcast_TopWindow";
 
 BOOL CALLBACK enumMonitorsProc(HMONITOR hMon, HDC, LPRECT, LPARAM lParam) {
     auto* list = reinterpret_cast<QVector<MonitorSnapshot>*>(lParam);
@@ -102,6 +107,66 @@ DisplayMonitor::DisplayMonitor(int debounceMs, QObject* parent)
     connect(&m_debounceTimer, &QTimer::timeout, this, &DisplayMonitor::onDebounceTimeout);
     m_currentTopology = queryCurrentDisplayTopology();
     m_lastSettledFingerprint = m_currentTopology.fingerprint;
+
+    m_taskbarCreatedMsg = RegisterWindowMessageW(L"TaskbarCreated");
+
+    // 不可见顶层窗口：专门接收 Windows 发给顶层窗口的 WM_DISPLAYCHANGE / WM_SETTINGCHANGE 等广播
+    HINSTANCE hInst = GetModuleHandleW(nullptr);
+    WNDCLASSEXW wc{};
+    wc.cbSize = sizeof(wc);
+    wc.lpfnWndProc = &DisplayMonitor::broadcastWndProc;
+    wc.hInstance = hInst;
+    wc.lpszClassName = kBroadcastWndClass;
+    RegisterClassExW(&wc);
+
+    m_broadcastHwnd = CreateWindowExW(
+        WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+        kBroadcastWndClass,
+        L"",
+        WS_POPUP,
+        0, 0, 0, 0,
+        nullptr,
+        nullptr,
+        hInst,
+        this);
+
+    // Qt QScreen 信号双保险
+    if (auto* guiApp = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
+        for (QScreen* s : guiApp->screens()) {
+            attachScreenSignals(s);
+        }
+        connect(guiApp, &QGuiApplication::screenAdded, this, [this](QScreen* s) {
+            attachScreenSignals(s);
+            scheduleTransition();
+        });
+        connect(guiApp, &QGuiApplication::screenRemoved, this, [this](QScreen*) {
+            scheduleTransition();
+        });
+        connect(guiApp, &QGuiApplication::primaryScreenChanged, this, [this](QScreen*) {
+            scheduleTransition();
+        });
+    }
+}
+
+DisplayMonitor::~DisplayMonitor() {
+    if (m_broadcastHwnd) {
+        DestroyWindow(m_broadcastHwnd);
+        m_broadcastHwnd = nullptr;
+    }
+}
+
+void DisplayMonitor::attachScreenSignals(QScreen* screen) {
+    if (!screen) {
+        return;
+    }
+    connect(screen, &QScreen::geometryChanged, this, [this](const QRect&) { scheduleTransition(); });
+    connect(screen, &QScreen::availableGeometryChanged, this, [this](const QRect&) { scheduleTransition(); });
+    connect(screen, &QScreen::logicalDotsPerInchChanged, this, [this](qreal) { scheduleTransition(); });
+}
+
+void DisplayMonitor::scheduleTransition() {
+    emit displayChangeStarted();
+    m_debounceTimer.start(m_debounceMs);
 }
 
 void DisplayMonitor::setDebounceMs(int debounceMs) {
@@ -118,6 +183,41 @@ DisplayTopology DisplayMonitor::refreshNow() {
     return m_currentTopology;
 }
 
+void DisplayMonitor::triggerImmediateSettle() {
+    m_debounceTimer.stop();
+    onDebounceTimeout();
+}
+
+LRESULT CALLBACK DisplayMonitor::broadcastWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+    auto* self = reinterpret_cast<DisplayMonitor*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+    if (msg == WM_NCCREATE) {
+        auto* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
+        self = static_cast<DisplayMonitor*>(cs->lpCreateParams);
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(self));
+        return TRUE;
+    }
+    if (self) {
+        switch (msg) {
+        case WM_DISPLAYCHANGE:
+        case WM_DPICHANGED:
+        case WM_DEVICECHANGE:
+            self->scheduleTransition();
+            break;
+        case WM_SETTINGCHANGE:
+            if (wParam == SPI_SETWORKAREA || wParam == 0) {
+                self->scheduleTransition();
+            }
+            break;
+        default:
+            if (self->m_taskbarCreatedMsg != 0 && msg == self->m_taskbarCreatedMsg) {
+                emit self->taskbarCreated();
+            }
+            break;
+        }
+    }
+    return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+
 bool DisplayMonitor::nativeEventFilter(const QByteArray& eventType, void* message, qintptr*) {
     if (eventType != "windows_generic_MSG" && eventType != "windows_dispatcher_MSG") {
         return false;
@@ -131,13 +231,11 @@ bool DisplayMonitor::nativeEventFilter(const QByteArray& eventType, void* messag
     case WM_DISPLAYCHANGE:
     case WM_DPICHANGED:
     case WM_DEVICECHANGE:
-        emit displayChangeStarted();
-        m_debounceTimer.start(m_debounceMs);
+        scheduleTransition();
         break;
     case WM_SETTINGCHANGE:
         if (msg->wParam == SPI_SETWORKAREA || msg->wParam == 0) {
-            emit displayChangeStarted();
-            m_debounceTimer.start(m_debounceMs);
+            scheduleTransition();
         }
         break;
     default:
