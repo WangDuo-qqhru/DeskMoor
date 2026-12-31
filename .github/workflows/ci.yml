@@ -13,6 +13,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Install Qt 6
         uses: jurplel/install-qt-action@v4
         with:
@@ -20,17 +25,12 @@ jobs:
           host: 'windows'
           target: 'desktop'
           arch: 'win64_msvc2022_64'
-          modules: 'qtsvg'
+          tools: 'tools_ninja'
+          extra: '--external 7z'
+          cache: 'true'
 
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1
-
-      - name: Generate placeholder icon if missing
-        shell: pwsh
-        run: |
-          if (-not (Test-Path 'assets/deskmoor.ico')) {
-            New-Item -ItemType Directory -Force -Path 'assets' | Out-Null
-          }
 
       - name: Configure and Build
         shell: pwsh
@@ -43,4 +43,6 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
-          .\build\deskmoor_tests.exe
+          $env:PATH = "$env:Qt6_DIR\bin;$env:PATH"
+          $env:QT_PLUGIN_PATH = "$env:Qt6_DIR\plugins"
+          .\build\deskmoor_tests.exe -o -,txt
