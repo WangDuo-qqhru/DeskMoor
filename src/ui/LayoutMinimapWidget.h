@@ -1,0 +1,43 @@
+#pragma once
+
+#include "core/Models.h"
+
+#include <QWidget>
+
+#include <optional>
+
+namespace desklock::ui {
+
+class LayoutMinimapWidget : public QWidget {
+    Q_OBJECT
+
+public:
+    explicit LayoutMinimapWidget(QWidget* parent = nullptr);
+
+    void setProfile(const std::optional<desklock::LayoutProfile>& profile, bool isLiveMatch = false);
+    void setLivePreviewIcons(const QVector<desklock::DesktopIconItem>& icons,
+                             const QRect& workRect,
+                             int width,
+                             int height);
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void leaveEvent(QEvent* event) override;
+
+private:
+    struct RenderedTile {
+        QRectF rect;
+        desklock::DesktopIconItem icon;
+    };
+
+    QRectF computeCanvasRect() const;
+    void rebuildTiles();
+
+    std::optional<desklock::LayoutProfile> m_profile;
+    bool m_isLiveMatch = false;
+    QVector<RenderedTile> m_tiles;
+    int m_hoverIndex = -1;
+};
+
+}  // namespace desklock::ui

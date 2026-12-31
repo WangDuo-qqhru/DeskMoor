@@ -1,0 +1,111 @@
+#pragma once
+
+#include <QPoint>
+#include <QRect>
+#include <QString>
+#include <QVector>
+
+namespace desklock {
+
+enum class NewIconPolicy {
+    AvoidOverlap = 0,
+    KeepCurrent = 1
+};
+
+struct MonitorSnapshot {
+    QString deviceName;
+    QRect monitorRect;
+    QRect workRect;
+    int dpi = 96;
+    bool primary = false;
+
+    int scalePercent() const {
+        return qRound(static_cast<double>(dpi) * 100.0 / 96.0);
+    }
+};
+
+struct DisplayTopology {
+    QString fingerprint;
+    QString readableLabel;
+    int primaryWidth = 0;
+    int primaryHeight = 0;
+    int primaryDpi = 96;
+    QRect primaryWorkRect;
+    QVector<MonitorSnapshot> monitors;
+
+    bool isValid() const {
+        return !fingerprint.isEmpty() && primaryWidth > 0 && primaryHeight > 0;
+    }
+};
+
+struct DesktopIconItem {
+    QString id;
+    QString displayName;
+    bool isFolder = false;
+    QPoint pos;
+};
+
+struct LayoutProfile {
+    QString fingerprint;
+    QString alias;
+    QString readableLabel;
+    QString savedAtIso;
+    int primaryWidth = 0;
+    int primaryHeight = 0;
+    int primaryDpi = 96;
+    QRect workRect;
+    QVector<DesktopIconItem> icons;
+
+    bool isValid() const {
+        return !fingerprint.isEmpty();
+    }
+};
+
+struct HotkeyBindings {
+    QString saveLayout = QStringLiteral("Ctrl+Alt+S");
+    QString restoreLayout = QStringLiteral("Ctrl+Alt+R");
+    QString toggleWindow = QStringLiteral("Ctrl+Alt+D");
+
+    bool operator==(const HotkeyBindings& other) const {
+        return saveLayout == other.saveLayout
+            && restoreLayout == other.restoreLayout
+            && toggleWindow == other.toggleWindow;
+    }
+    bool operator!=(const HotkeyBindings& other) const {
+        return !(*this == other);
+    }
+};
+
+struct AppSettings {
+    bool autoRestoreOnDisplayChange = true;
+    int debounceMs = 1500;
+    NewIconPolicy newIconPolicy = NewIconPolicy::AvoidOverlap;
+    bool closeToTray = true;
+    bool showToastNotifications = true;
+    bool onboardingCompleted = false;
+    HotkeyBindings hotkeys;
+
+    bool operator==(const AppSettings& other) const {
+        return autoRestoreOnDisplayChange == other.autoRestoreOnDisplayChange
+            && debounceMs == other.debounceMs
+            && newIconPolicy == other.newIconPolicy
+            && closeToTray == other.closeToTray
+            && showToastNotifications == other.showToastNotifications
+            && onboardingCompleted == other.onboardingCompleted
+            && hotkeys == other.hotkeys;
+    }
+    bool operator!=(const AppSettings& other) const {
+        return !(*this == other);
+    }
+};
+
+struct RestoreResult {
+    bool success = false;
+    int restoredCount = 0;
+    int placedNewCount = 0;
+    int skippedCount = 0;
+    QString backendUsed;
+    QString errorMessage;
+};
+
+}  // namespace desklock

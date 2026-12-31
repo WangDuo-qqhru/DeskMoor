@@ -1,0 +1,12 @@
+build/
+dist/
+*.user
+*.suo
+*.sln
+*.vcxproj*
+.vs/
+CMakeUserPresets.json
+packaging/windows/assets/*.bmp
+!scripts/build-*.ps1
+!release/SHA256SUMS.txt
+release/*.exe

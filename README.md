@@ -1,0 +1,68 @@
+# DeskLock — 多分辨率桌面布局守护
+
+**DeskLock** 是一款轻量、零广告的 Windows 桌面图标布局守护工具，专为**多显示器 / 不同分辨率与 DPI 缩放（如 4K@150% 外接屏与 1080p@100% 笔记本屏）来回切换**场景打造。
+
+---
+
+## 核心能力
+
+- **按显示器拓扑指纹分档锁定**：同时识别主副屏物理分辨率、DPI 缩放与排布，各存各的完美布局。
+- **官方 `IFolderView` COM 主引擎**：零跨进程内存注入，原生适配 Windows 11，支持批量无闪烁归位与「自动排列图标」冲突检测及一键关闭。
+- **切屏防抖只读恢复**：监听显示器切换与 DPI 变化，默认 1.5 秒防抖后自动恢复对应布局；只读配置绝不覆盖已存布局。
+- **可视化微缩预览画布（Minimap）**：按真实屏幕比例绘制图标位置与文件夹区分色块，悬停即可查看名称与坐标。
+- **新增文件避让 & 撤销保护**：新放到桌面的文件自动扫描空白网格避让重叠；每次恢复前保留内存快照，支持一键「撤销上次恢复」。
+- **低资源后台守护**：纯事件驱动无高频轮询，支持 `--autostart` 开机静默驻留托盘与闲置内存整理。
+
+---
+
+## 默认全局快捷键
+
+可在「设置」中自由修改所有全局快捷键（支持实时冲突检测、搜索筛选与一键恢复默认）：
+
+| 功能 | 默认快捷键 |
+| :--- | :--- |
+| 保存当前屏幕布局 | `Ctrl + Alt + S` |
+| 立即恢复当前布局 | `Ctrl + Alt + R` |
+| 显示 / 隐藏主界面 | `Ctrl + Alt + D` |
+
+---
+
+## 下载与安装（Windows SmartScreen 说明）
+
+1. 前往 Releases 页面下载 `DeskLock-Setup-1.0.0.exe`。
+2. **Windows SmartScreen 提示处理**：由于个人开源软件未购买商业代码签名证书，首次运行时 Windows Defender SmartScreen 可能弹出蓝色保护框，请点击 **「更多信息」 -> 「仍要运行」**。
+3. **SHA-256 完整性校验**：可在 PowerShell 中运行以下命令比对官网公布的校验值：
+   ```powershell
+   Get-FileHash .\DeskLock-Setup-1.0.0.exe -Algorithm SHA256
+   ```
+
+---
+
+## 已归档版本一览
+
+| 版本 | 安装包文件名 | 体积 | SHA-256 |
+| :--- | :--- | :--- | :--- |
+| `v1.0.0` | `DeskLock-Setup-1.0.0.exe` | 8.51 MB | `aa5e6294d99d5f1685c01e251cb73f9c22693b58276ae66eeae985b661a5ea21` |
+
+---
+
+## 从源码构建与测试
+
+构建脚本通过环境变量或自动探测发现依赖（零硬编码路径），支持 `DESKLOCK_QT_PREFIX`、`DESKLOCK_MSVC_SETUP`、`DESKLOCK_CMAKE_BIN`、`DESKLOCK_NINJA_BIN`、`DESKLOCK_MAKENSIS`。
+
+```powershell
+# 1. 编译 Release、部署 dist/ 并打包 NSIS 安装包
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\build-installer.ps1 -Reconfigure
+
+# 2. 运行核心单元测试与离屏 UI 冒烟测试
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\run-tests.ps1
+
+# 3. 运行安装包三用例端到端门禁测试（自动追加目录 / 白名单安全卸载 / 防套娃）
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\test-installer.ps1
+```
+
+---
+
+## 开源协议
+
+本项目基于 [MIT License](LICENSE) 开源；附带组件协议详见 [NOTICE](NOTICE) 与 [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)。

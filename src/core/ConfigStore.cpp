@@ -1,0 +1,362 @@
+#include "ConfigStore.h"
+
+#include <windows.h>
+
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QStandardPaths>
+
+#include <algorithm>
+
+namespace desklock {
+
+namespace {
+
+QJsonObject rectToJson(const QRect& r) {
+    return QJsonObject{
+        {QStringLiteral("x"), r.x()},
+        {QStringLiteral("y"), r.y()},
+        {QStringLiteral("w"), r.width()},
+        {QStringLiteral("h"), r.height()}
+    };
+}
+
+QRect jsonToRect(const QJsonObject& obj) {
+    return QRect(obj.value(QStringLiteral("x")).toInt(),
+                 obj.value(QStringLiteral("y")).toInt(),
+                 obj.value(QStringLiteral("w")).toInt(),
+                 obj.value(QStringLiteral("h")).toInt());
+}
+
+QJsonObject profileToJson(const LayoutProfile& p) {
+    QJsonArray iconsArr;
+    for (const auto& icon : p.icons) {
+        iconsArr.append(QJsonObject{
+            {QStringLiteral("id"), icon.id},
+            {QStringLiteral("name"), icon.displayName},
+            {QStringLiteral("isFolder"), icon.isFolder},
+            {QStringLiteral("x"), icon.pos.x()},
+            {QStringLiteral("y"), icon.pos.y()}
+        });
+    }
+    return QJsonObject{
+        {QStringLiteral("fingerprint"), p.fingerprint},
+        {QStringLiteral("alias"), p.alias},
+        {QStringLiteral("readableLabel"), p.readableLabel},
+        {QStringLiteral("savedAtIso"), p.savedAtIso},
+        {QStringLiteral("primaryWidth"), p.primaryWidth},
+        {QStringLiteral("primaryHeight"), p.primaryHeight},
+        {QStringLiteral("primaryDpi"), p.primaryDpi},
+        {QStringLiteral("workRect"), rectToJson(p.workRect)},
+        {QStringLiteral("icons"), iconsArr}
+    };
+}
+
+LayoutProfile jsonToProfile(const QJsonObject& obj) {
+    LayoutProfile p;
+    p.fingerprint = obj.value(QStringLiteral("fingerprint")).toString();
+    p.alias = obj.value(QStringLiteral("alias")).toString();
+    p.readableLabel = obj.value(QStringLiteral("readableLabel")).toString();
+    p.savedAtIso = obj.value(QStringLiteral("savedAtIso")).toString();
+    p.primaryWidth = obj.value(QStringLiteral("primaryWidth")).toInt();
+    p.primaryHeight = obj.value(QStringLiteral("primaryHeight")).toInt();
+    p.primaryDpi = obj.value(QStringLiteral("primaryDpi")).toInt(96);
+    p.workRect = jsonToRect(obj.value(QStringLiteral("workRect")).toObject());
+
+    const QJsonArray iconsArr = obj.value(QStringLiteral("icons")).toArray();
+    p.icons.reserve(iconsArr.size());
+    for (const auto& val : iconsArr) {
+        const QJsonObject o = val.toObject();
+        DesktopIconItem item;
+        item.id = o.value(QStringLiteral("id")).toString();
+        item.displayName = o.value(QStringLiteral("name")).toString();
+        item.isFolder = o.value(QStringLiteral("isFolder")).toBool();
+        item.pos = QPoint(o.value(QStringLiteral("x")).toInt(), o.value(QStringLiteral("y")).toInt());
+        if (!item.id.isEmpty() || !item.displayName.isEmpty()) {
+            p.icons.append(item);
+        }
+    }
+    return p;
+}
+
+QJsonObject settingsToJson(const AppSettings& s) {
+    return QJsonObject{
+        {QStringLiteral("autoRestoreOnDisplayChange"), s.autoRestoreOnDisplayChange},
+        {QStringLiteral("debounceMs"), s.debounceMs},
+        {QStringLiteral("newIconPolicy"), static_cast<int>(s.newIconPolicy)},
+        {QStringLiteral("closeToTray"), s.closeToTray},
+        {QStringLiteral("showToastNotifications"), s.showToastNotifications},
+        {QStringLiteral("onboardingCompleted"), s.onboardingCompleted},
+        {QStringLiteral("hotkeys"), QJsonObject{
+            {QStringLiteral("saveLayout"), s.hotkeys.saveLayout},
+            {QStringLiteral("restoreLayout"), s.hotkeys.restoreLayout},
+            {QStringLiteral("toggleWindow"), s.hotkeys.toggleWindow}
+        }}
+    };
+}
+
+AppSettings jsonToSettings(const QJsonObject& obj) {
+    AppSettings s;
+    if (obj.contains(QStringLiteral("autoRestoreOnDisplayChange"))) {
+        s.autoRestoreOnDisplayChange = obj.value(QStringLiteral("autoRestoreOnDisplayChange")).toBool(true);
+    }
+    if (obj.contains(QStringLiteral("debounceMs"))) {
+        s.debounceMs = qBound(200, obj.value(QStringLiteral("debounceMs")).toInt(1500), 10000);
+    }
+    if (obj.contains(QStringLiteral("newIconPolicy"))) {
+        const int policy = obj.value(QStringLiteral("newIconPolicy")).toInt(0);
+        s.newIconPolicy = (policy == 1) ? NewIconPolicy::KeepCurrent : NewIconPolicy::AvoidOverlap;
+    }
+    if (obj.contains(QStringLiteral("closeToTray"))) {
+        s.closeToTray = obj.value(QStringLiteral("closeToTray")).toBool(true);
+    }
+    if (obj.contains(QStringLiteral("showToastNotifications"))) {
+        s.showToastNotifications = obj.value(QStringLiteral("showToastNotifications")).toBool(true);
+    }
+    if (obj.contains(QStringLiteral("onboardingCompleted"))) {
+        s.onboardingCompleted = obj.value(QStringLiteral("onboardingCompleted")).toBool(false);
+    }
+    const QJsonObject hk = obj.value(QStringLiteral("hotkeys")).toObject();
+    if (!hk.isEmpty()) {
+        const QString saveKey = hk.value(QStringLiteral("saveLayout")).toString().trimmed();
+        const QString restoreKey = hk.value(QStringLiteral("restoreLayout")).toString().trimmed();
+        const QString toggleKey = hk.value(QStringLiteral("toggleWindow")).toString().trimmed();
+        if (!saveKey.isEmpty()) s.hotkeys.saveLayout = saveKey;
+        if (!restoreKey.isEmpty()) s.hotkeys.restoreLayout = restoreKey;
+        if (!toggleKey.isEmpty()) s.hotkeys.toggleWindow = toggleKey;
+    }
+    return s;
+}
+
+bool writeAtomically(const QString& targetPath, const QByteArray& data, QString& outError) {
+    QFileInfo fi(targetPath);
+    QDir dir = fi.dir();
+    if (!dir.exists() && !dir.mkpath(QStringLiteral("."))) {
+        outError = QStringLiteral("无法创建配置目录: %1").arg(dir.absolutePath());
+        return false;
+    }
+
+    const QString tmpPath = targetPath + QStringLiteral(".tmp");
+    QFile tmp(tmpPath);
+    if (!tmp.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        outError = QStringLiteral("无法写入临时配置文件: %1").arg(tmp.errorString());
+        return false;
+    }
+    if (tmp.write(data) != data.size() || !tmp.flush()) {
+        outError = QStringLiteral("写入配置数据失败: %1").arg(tmp.errorString());
+        tmp.close();
+        QFile::remove(tmpPath);
+        return false;
+    }
+    tmp.close();
+
+    const std::wstring wTmp = tmpPath.toStdWString();
+    const std::wstring wDst = targetPath.toStdWString();
+    if (!MoveFileExW(wTmp.c_str(), wDst.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        outError = QStringLiteral("原子替换配置文件失败 (Win32=%1)").arg(GetLastError());
+        QFile::remove(tmpPath);
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+QString ConfigStore::defaultConfigPath() {
+    QString base = QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+    if (base.isEmpty()) {
+        base = QDir::currentPath();
+    }
+    return QDir(base).filePath(QStringLiteral("config.json"));
+}
+
+ConfigStore::ConfigStore(const QString& configPath)
+    : m_configPath(configPath.isEmpty() ? defaultConfigPath() : configPath) {
+    QString err;
+    loadLocked(err);
+}
+
+AppSettings ConfigStore::settings() const {
+    std::shared_lock lock(m_mutex);
+    return m_settings;
+}
+
+bool ConfigStore::updateSettings(const AppSettings& settings, QString& outError) {
+    std::unique_lock lock(m_mutex);
+    m_settings = settings;
+    return saveLocked(outError);
+}
+
+QVector<LayoutProfile> ConfigStore::profiles() const {
+    std::shared_lock lock(m_mutex);
+    return m_profiles;
+}
+
+std::optional<LayoutProfile> ConfigStore::profileByFingerprint(const QString& fingerprint) const {
+    std::shared_lock lock(m_mutex);
+    for (const auto& p : m_profiles) {
+        if (p.fingerprint == fingerprint) {
+            return p;
+        }
+    }
+    return std::nullopt;
+}
+
+bool ConfigStore::upsertProfile(const LayoutProfile& profile, QString& outError) {
+    if (!profile.isValid()) {
+        outError = QStringLiteral("无效的布局指纹");
+        return false;
+    }
+    std::unique_lock lock(m_mutex);
+    bool updated = false;
+    for (auto& existing : m_profiles) {
+        if (existing.fingerprint == profile.fingerprint) {
+            existing = profile;
+            updated = true;
+            break;
+        }
+    }
+    if (!updated) {
+        m_profiles.append(profile);
+    }
+    return saveLocked(outError);
+}
+
+bool ConfigStore::renameProfile(const QString& fingerprint, const QString& newAlias, QString& outError) {
+    std::unique_lock lock(m_mutex);
+    for (auto& existing : m_profiles) {
+        if (existing.fingerprint == fingerprint) {
+            existing.alias = newAlias.trimmed();
+            return saveLocked(outError);
+        }
+    }
+    outError = QStringLiteral("未找到目标布局档");
+    return false;
+}
+
+bool ConfigStore::removeProfile(const QString& fingerprint, QString& outError) {
+    std::unique_lock lock(m_mutex);
+    const auto oldSize = m_profiles.size();
+    m_profiles.erase(
+        std::remove_if(m_profiles.begin(), m_profiles.end(),
+                       [&](const LayoutProfile& p) { return p.fingerprint == fingerprint; }),
+        m_profiles.end());
+    if (m_profiles.size() == oldSize) {
+        outError = QStringLiteral("未找到目标布局档");
+        return false;
+    }
+    return saveLocked(outError);
+}
+
+bool ConfigStore::exportToFile(const QString& filePath, QString& outError) const {
+    std::shared_lock lock(m_mutex);
+    QJsonArray profArr;
+    for (const auto& p : m_profiles) {
+        profArr.append(profileToJson(p));
+    }
+    QJsonObject root{
+        {QStringLiteral("schemaVersion"), 1},
+        {QStringLiteral("app"), QStringLiteral("DeskLock")},
+        {QStringLiteral("settings"), settingsToJson(m_settings)},
+        {QStringLiteral("profiles"), profArr}
+    };
+    const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    return writeAtomically(filePath, bytes, outError);
+}
+
+bool ConfigStore::importFromFile(const QString& filePath, int& outImportedCount, QString& outError) {
+    outImportedCount = 0;
+    QFile f(filePath);
+    if (!f.open(QIODevice::ReadOnly)) {
+        outError = QStringLiteral("无法打开导入文件: %1").arg(f.errorString());
+        return false;
+    }
+    QJsonParseError parseErr;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &parseErr);
+    if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+        outError = QStringLiteral("JSON 格式错误: %1").arg(parseErr.errorString());
+        return false;
+    }
+
+    const QJsonObject root = doc.object();
+    const QJsonArray arr = root.value(QStringLiteral("profiles")).toArray();
+
+    std::unique_lock lock(m_mutex);
+    for (const auto& val : arr) {
+        LayoutProfile p = jsonToProfile(val.toObject());
+        if (!p.isValid()) {
+            continue;
+        }
+        bool replaced = false;
+        for (auto& existing : m_profiles) {
+            if (existing.fingerprint == p.fingerprint) {
+                existing = p;
+                replaced = true;
+                break;
+            }
+        }
+        if (!replaced) {
+            m_profiles.append(p);
+        }
+        ++outImportedCount;
+    }
+    return saveLocked(outError);
+}
+
+bool ConfigStore::reload(QString& outError) {
+    std::unique_lock lock(m_mutex);
+    return loadLocked(outError);
+}
+
+bool ConfigStore::loadLocked(QString& outError) {
+    QFile f(m_configPath);
+    if (!f.exists()) {
+        m_settings = AppSettings{};
+        m_profiles.clear();
+        return true;
+    }
+    if (!f.open(QIODevice::ReadOnly)) {
+        outError = QStringLiteral("无法读取配置文件: %1").arg(f.errorString());
+        return false;
+    }
+    QJsonParseError parseErr;
+    const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &parseErr);
+    if (parseErr.error != QJsonParseError::NoError || !doc.isObject()) {
+        outError = QStringLiteral("配置文件解析失败: %1").arg(parseErr.errorString());
+        return false;
+    }
+    const QJsonObject root = doc.object();
+    m_settings = jsonToSettings(root.value(QStringLiteral("settings")).toObject());
+
+    m_profiles.clear();
+    const QJsonArray profArr = root.value(QStringLiteral("profiles")).toArray();
+    m_profiles.reserve(profArr.size());
+    for (const auto& val : profArr) {
+        LayoutProfile p = jsonToProfile(val.toObject());
+        if (p.isValid()) {
+            m_profiles.append(p);
+        }
+    }
+    return true;
+}
+
+bool ConfigStore::saveLocked(QString& outError) const {
+    QJsonArray profArr;
+    for (const auto& p : m_profiles) {
+        profArr.append(profileToJson(p));
+    }
+    QJsonObject root{
+        {QStringLiteral("schemaVersion"), 1},
+        {QStringLiteral("app"), QStringLiteral("DeskLock")},
+        {QStringLiteral("settings"), settingsToJson(m_settings)},
+        {QStringLiteral("profiles"), profArr}
+    };
+    const QByteArray bytes = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    return writeAtomically(m_configPath, bytes, outError);
+}
+
+}  // namespace desklock

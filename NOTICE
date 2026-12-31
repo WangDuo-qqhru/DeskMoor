@@ -1,0 +1,9 @@
+DeskLock
+Copyright (c) 2026 DeskLock Contributors
+
+This project is an original open-source Windows desktop layout preservation
+utility. It is not affiliated with or derived from any third-party proprietary
+desktop icon utility.
+
+Binary distributions bundle Qt runtime components under the GNU Lesser General
+Public License v3 (LGPLv3); see THIRD_PARTY_LICENSES.md for details.
