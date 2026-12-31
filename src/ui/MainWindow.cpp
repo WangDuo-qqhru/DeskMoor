@@ -3,9 +3,7 @@
 #include "OnboardingDialog.h"
 #include "SettingsDialog.h"
 #include "core/AutostartManager.h"
-#include "core/MemoryTrimmer.h"
 
-#include <QApplication>
 #include <QCloseEvent>
 #include <QDateTime>
 #include <QFileDialog>
@@ -13,7 +11,6 @@
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QMessageBox>
-#include <QTimer>
 #include <QVBoxLayout>
 
 namespace desklock::ui {
@@ -21,15 +18,13 @@ namespace desklock::ui {
 MainWindow::MainWindow(desklock::ConfigStore& store,
                        desklock::DesktopService& service,
                        desklock::DisplayMonitor& monitor,
-                       desklock::DesktopChangeWatcher& watcher,
-                       desklock::HotkeyManager& hotkeys,
+                       desklock::GuardianController& guardian,
                        QWidget* parent)
     : QMainWindow(parent)
     , m_store(store)
     , m_service(service)
     , m_monitor(monitor)
-    , m_watcher(watcher)
-    , m_hotkeys(hotkeys) {
+    , m_guardian(guardian) {
     setWindowTitle(QStringLiteral("DeskLock v%1 — 多分辨率桌面布局守护").arg(QStringLiteral(DESKLOCK_VERSION)));
     setWindowIcon(createDeskLockIcon(64));
     resize(980, 640);
@@ -40,7 +35,6 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     root->setContentsMargins(16, 14, 16, 14);
     root->setSpacing(12);
 
-    // 顶部状态卡片
     auto* topCard = new QFrame(central);
     topCard->setObjectName(QStringLiteral("GlassCard"));
     auto* topLay = new QHBoxLayout(topCard);
@@ -76,7 +70,6 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     topLay->addWidget(btnSettings);
     root->addWidget(topCard);
 
-    // 自动排列图标冲突提示条
     m_autoArrangeBanner = new QFrame(central);
     m_autoArrangeBanner->setObjectName(QStringLiteral("WarnBanner"));
     auto* warnLay = new QHBoxLayout(m_autoArrangeBanner);
@@ -91,11 +84,9 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     m_autoArrangeBanner->hide();
     root->addWidget(m_autoArrangeBanner);
 
-    // 主体双栏区
     auto* body = new QHBoxLayout();
     body->setSpacing(12);
 
-    // 左侧：布局档列表
     auto* leftCard = new QFrame(central);
     leftCard->setObjectName(QStringLiteral("GlassCard"));
     leftCard->setFixedWidth(290);
@@ -129,7 +120,6 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
 
     body->addWidget(leftCard);
 
-    // 右侧：微缩画布与核心操作栏
     auto* rightCard = new QFrame(central);
     rightCard->setObjectName(QStringLiteral("GlassCard"));
     auto* rightLay = new QVBoxLayout(rightCard);
@@ -175,7 +165,7 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     m_btnSave->setObjectName(QStringLiteral("PrimaryBtn"));
     m_btnRestore = new QPushButton(QStringLiteral("立即恢复此布局"), rightCard);
     m_btnUndo = new QPushButton(QStringLiteral("撤销上次恢复"), rightCard);
-    m_btnUndo->setEnabled(false);
+    m_btnUndo->setEnabled(m_service.canUndoLastRestore());
 
     actionRow->addWidget(m_btnSave);
     actionRow->addWidget(m_btnRestore);
@@ -189,13 +179,26 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     setCentralWidget(central);
     m_toast = new ToastOverlay(central);
 
-    // 信号绑定
-    connect(&m_monitor, &DisplayMonitor::displayChangeStarted, this, &MainWindow::onDisplayChangeStarted);
     connect(&m_monitor, &DisplayMonitor::topologyChanged, this, &MainWindow::onTopologyChanged);
-    connect(&m_monitor, &DisplayMonitor::topologySettled, this, &MainWindow::onTopologySettled);
-    connect(&m_watcher, &DesktopChangeWatcher::desktopChangeSettled, this, &MainWindow::onDesktopChangeSettled);
+    connect(&m_guardian, &GuardianController::profilesUpdated, this, &MainWindow::onProfilesUpdated);
+    connect(&m_guardian, &GuardianController::undoAvailabilityChanged, m_btnUndo, &QPushButton::setEnabled);
+    connect(&m_guardian, &GuardianController::autoRestoreChanged, this, [this](bool enabled) {
+        m_autoRestoreSwitch->blockSignals(true);
+        m_autoRestoreSwitch->setChecked(enabled);
+        m_autoRestoreSwitch->blockSignals(false);
+        refreshTopBar();
+    });
+    connect(&m_guardian, &GuardianController::settingsUpdated, this, [this]() {
+        refreshTopBar();
+    });
+    connect(&m_guardian, &GuardianController::userFeedback, this,
+            [this](const QString&, const QString& message, bool isWarning, bool) {
+                if (isVisible()) {
+                    m_toast->showMessage(message, isWarning);
+                }
+            });
 
-    connect(m_autoRestoreSwitch, &QCheckBox::toggled, this, &MainWindow::onToggleAutoRestore);
+    connect(m_autoRestoreSwitch, &QCheckBox::toggled, &m_guardian, &GuardianController::setAutoRestoreEnabled);
     connect(btnSettings, &QPushButton::clicked, this, &MainWindow::onOpenSettings);
     connect(btnGuide, &QPushButton::clicked, this, [this]() { showOnboardingIfNeeded(true); });
     connect(btnFixAutoArrange, &QPushButton::clicked, this, &MainWindow::onDisableAutoArrange);
@@ -206,9 +209,9 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     connect(btnImport, &QPushButton::clicked, this, &MainWindow::onImportProfiles);
     connect(btnExport, &QPushButton::clicked, this, &MainWindow::onExportProfiles);
 
-    connect(m_btnSave, &QPushButton::clicked, this, &MainWindow::onSaveCurrentLayout);
-    connect(m_btnRestore, &QPushButton::clicked, this, &MainWindow::onRestoreSelectedOrCurrent);
-    connect(m_btnUndo, &QPushButton::clicked, this, &MainWindow::onUndoRestore);
+    connect(m_btnSave, &QPushButton::clicked, &m_guardian, &GuardianController::saveCurrentLayout);
+    connect(m_btnRestore, &QPushButton::clicked, this, &MainWindow::onRestoreClicked);
+    connect(m_btnUndo, &QPushButton::clicked, &m_guardian, &GuardianController::undoLastRestore);
     connect(m_btnModeMinimap, &QPushButton::clicked, this, [this]() { onSwitchPreviewMode(0); });
     connect(m_btnModeTable, &QPushButton::clicked, this, [this]() { onSwitchPreviewMode(1); });
 
@@ -216,7 +219,6 @@ MainWindow::MainWindow(desklock::ConfigStore& store,
     refreshProfileList(m_monitor.currentTopology().fingerprint);
     checkAutoArrangeBanner();
     applyDwmLightRoundedWindow(this);
-    QTimer::singleShot(2000, this, &MainWindow::onStartupAutoSaveCheck);
 }
 
 void MainWindow::showOnboardingIfNeeded(bool force) {
@@ -241,84 +243,15 @@ void MainWindow::showAndRaise() {
     checkAutoArrangeBanner();
 }
 
-void MainWindow::onSaveCurrentLayout() {
-    m_watcher.pauseForGuard(4000);
-    const DisplayTopology topo = m_monitor.refreshNow();
-    LayoutProfile saved;
-    QString err;
-    if (!m_service.saveCurrentLayout(topo, QString(), saved, err)) {
-        m_toast->showMessage(QStringLiteral("保存失败：%1").arg(err), true);
-        return;
-    }
-    refreshTopBar();
-    refreshProfileList(saved.fingerprint);
-    m_toast->showMessage(QStringLiteral("已锁定当前屏幕布局（共 %1 个图标）").arg(saved.icons.size()));
-}
-
-void MainWindow::onRestoreSelectedOrCurrent() {
-    m_watcher.pauseForGuard(5000);
-    QString targetFp = m_monitor.currentTopology().fingerprint;
-    if (auto* item = m_profileList->currentItem()) {
-        const QString selectedFp = item->data(Qt::UserRole).toString();
-        if (!selectedFp.isEmpty()) {
-            targetFp = selectedFp;
-        }
-    }
-    const RestoreResult res = m_service.restoreLayout(targetFp, m_monitor.currentTopology());
-    if (!res.success) {
-        m_toast->showMessage(QStringLiteral("恢复失败：%1").arg(res.errorMessage), true);
-        return;
-    }
-    m_btnUndo->setEnabled(m_service.canUndoLastRestore());
-    m_toast->showMessage(QStringLiteral("已归位 %1 个图标（新增避让 %2 个）")
-                             .arg(res.restoredCount)
-                             .arg(res.placedNewCount));
-}
-
-void MainWindow::onUndoRestore() {
-    m_watcher.pauseForGuard(5000);
-    const RestoreResult res = m_service.undoLastRestore();
-    if (!res.success) {
-        m_toast->showMessage(res.errorMessage, true);
-        return;
-    }
-    m_btnUndo->setEnabled(m_service.canUndoLastRestore());
-    m_toast->showMessage(QStringLiteral("已撤销恢复，还原 %1 个图标至此前位置").arg(res.restoredCount));
-}
-
-void MainWindow::onToggleAutoRestore(bool enabled) {
-    AppSettings s = m_store.settings();
-    if (s.autoRestoreOnDisplayChange != enabled) {
-        s.autoRestoreOnDisplayChange = enabled;
-        QString err;
-        m_store.updateSettings(s, err);
-    }
-    m_autoRestoreSwitch->setChecked(enabled);
-    refreshTopBar();
-    emit autoRestoreChanged(enabled);
-}
-
-void MainWindow::onToggleAutostart(bool enabled) {
-    QString err;
-    if (!AutostartManager::setEnabled(enabled, QCoreApplication::applicationFilePath(), err)) {
-        m_toast->showMessage(err, true);
-        return;
-    }
-    emit autostartChanged(enabled);
-    m_toast->showMessage(enabled ? QStringLiteral("已开启开机静默自启") : QStringLiteral("已关闭开机自启"));
-}
-
-void MainWindow::onQuitRequested() {
+void MainWindow::prepareToQuit() {
     m_quitting = true;
-    close();
-    QApplication::quit();
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
     if (!m_quitting && m_store.settings().closeToTray) {
         event->ignore();
         hide();
-        scheduleMemoryTrim();
+        emit hiddenToTray();
         return;
     }
     QMainWindow::closeEvent(event);
@@ -332,124 +265,22 @@ void MainWindow::resizeEvent(QResizeEvent* event) {
     }
 }
 
-void MainWindow::onDisplayChangeStarted() {
-    m_watcher.pauseForGuard(10000);
+void MainWindow::onRestoreClicked() {
+    QString targetFp;
+    if (auto* item = m_profileList->currentItem()) {
+        targetFp = item->data(Qt::UserRole).toString();
+    }
+    m_guardian.restoreLayout(targetFp);
+}
+
+void MainWindow::onProfilesUpdated(const QString& focusFingerprint) {
+    refreshTopBar();
+    refreshProfileList(focusFingerprint);
 }
 
 void MainWindow::onTopologyChanged(const desklock::DisplayTopology&) {
     refreshTopBar();
     refreshProfileList();
-}
-
-void MainWindow::onTopologySettled(const desklock::DisplayTopology& topo) {
-    refreshTopBar();
-    refreshProfileList(topo.fingerprint);
-
-    const AppSettings s = m_store.settings();
-    if (m_store.profileByFingerprint(topo.fingerprint).has_value()) {
-        if (!s.autoRestoreOnDisplayChange) {
-            return;
-        }
-        m_watcher.pauseForGuard(8000);
-        const RestoreResult res = m_service.restoreLayout(topo.fingerprint, topo);
-        if (res.success) {
-            m_btnUndo->setEnabled(m_service.canUndoLastRestore());
-            const QString msg = QStringLiteral("已切换至 %1，自动归位 %2 个桌面图标")
-                                    .arg(topo.readableLabel)
-                                    .arg(res.restoredCount);
-            if (isVisible()) {
-                m_toast->showMessage(msg);
-            }
-            if (s.showToastNotifications) {
-                emit trayNotifyRequested(QStringLiteral("DeskLock 已自动恢复布局"), msg);
-            }
-        }
-        return;
-    }
-
-    if (!s.autoSaveOnNewDisplay) {
-        return;
-    }
-    LayoutProfile saved;
-    QString err;
-    const AutoSaveOutcome outcome = m_service.tryAutoSaveIfChanged(topo, true, false, saved, err);
-    if (outcome == AutoSaveOutcome::SavedNewProfile) {
-        m_watcher.pauseForGuard(5000);
-        refreshTopBar();
-        refreshProfileList(saved.fingerprint);
-        const QString msg = QStringLiteral("已为新分辨率 %1 自动保存初始布局（共 %2 个图标）")
-                                .arg(topo.readableLabel)
-                                .arg(saved.icons.size());
-        if (isVisible()) {
-            m_toast->showMessage(msg);
-        }
-        if (s.showToastNotifications) {
-            emit trayNotifyRequested(QStringLiteral("DeskLock 已自动保存新屏幕布局"), msg);
-        }
-    }
-}
-
-void MainWindow::onDesktopChangeSettled() {
-    if (m_watcher.isGuarded()) {
-        return;
-    }
-    const AppSettings s = m_store.settings();
-    if (!s.autoSaveOnDesktopChange) {
-        return;
-    }
-    const DisplayTopology liveTopo = queryCurrentDisplayTopology();
-    if (!liveTopo.isValid() || liveTopo.fingerprint != m_monitor.currentTopology().fingerprint) {
-        return;
-    }
-
-    LayoutProfile saved;
-    QString err;
-    const AutoSaveOutcome outcome = m_service.tryAutoSaveIfChanged(
-        liveTopo, s.autoSaveOnNewDisplay, true, saved, err);
-    if (outcome == AutoSaveOutcome::SavedNewProfile || outcome == AutoSaveOutcome::UpdatedExisting) {
-        m_watcher.pauseForGuard(3000);
-        refreshTopBar();
-        refreshProfileList(saved.fingerprint);
-        const QString title = (outcome == AutoSaveOutcome::SavedNewProfile)
-            ? QStringLiteral("DeskLock 已自动保存新屏幕布局")
-            : QStringLiteral("DeskLock 已自动更新当前布局");
-        const QString msg = QStringLiteral("检测到桌面图标变动，已自动保存至「%1」（共 %2 个图标）")
-                                .arg(saved.alias.isEmpty() ? saved.readableLabel : saved.alias)
-                                .arg(saved.icons.size());
-        if (isVisible()) {
-            m_toast->showMessage(msg);
-        }
-        if (s.showToastNotifications) {
-            emit trayNotifyRequested(title, msg);
-        }
-    }
-}
-
-void MainWindow::onStartupAutoSaveCheck() {
-    const AppSettings s = m_store.settings();
-    if (!s.autoSaveOnNewDisplay) {
-        return;
-    }
-    const DisplayTopology topo = m_monitor.currentTopology();
-    if (!topo.isValid() || m_store.profileByFingerprint(topo.fingerprint).has_value()) {
-        return;
-    }
-    LayoutProfile saved;
-    QString err;
-    if (m_service.tryAutoSaveIfChanged(topo, true, false, saved, err) == AutoSaveOutcome::SavedNewProfile) {
-        m_watcher.pauseForGuard(5000);
-        refreshTopBar();
-        refreshProfileList(saved.fingerprint);
-        const QString msg = QStringLiteral("已为当前屏幕 %1 自动保存初始布局（共 %2 个图标）")
-                                .arg(topo.readableLabel)
-                                .arg(saved.icons.size());
-        if (isVisible()) {
-            m_toast->showMessage(msg);
-        }
-        if (s.showToastNotifications) {
-            emit trayNotifyRequested(QStringLiteral("DeskLock 已自动保存初始布局"), msg);
-        }
-    }
 }
 
 void MainWindow::onProfileSelectionChanged() {
@@ -534,33 +365,7 @@ void MainWindow::onImportProfiles() {
 
 void MainWindow::onOpenSettings() {
     SettingsDialog dlg(m_store.settings(), AutostartManager::isEnabled(), this);
-    connect(&dlg, &SettingsDialog::settingsApplied, this, [this](const AppSettings& newSettings, bool autostartEnabled) {
-        QString err;
-        if (!m_store.updateSettings(newSettings, err)) {
-            m_toast->showMessage(err, true);
-            return;
-        }
-        m_monitor.setDebounceMs(newSettings.debounceMs);
-        m_watcher.setDebounceSec(newSettings.autoSaveDebounceSec);
-        m_autoRestoreSwitch->setChecked(newSettings.autoRestoreOnDisplayChange);
-        emit autoRestoreChanged(newSettings.autoRestoreOnDisplayChange);
-
-        QStringList hkWarn;
-        m_hotkeys.applyBindings(newSettings.hotkeys, hkWarn);
-
-        if (AutostartManager::isEnabled() != autostartEnabled) {
-            QString asErr;
-            AutostartManager::setEnabled(autostartEnabled, QCoreApplication::applicationFilePath(), asErr);
-            emit autostartChanged(autostartEnabled);
-        }
-
-        refreshTopBar();
-        if (!hkWarn.isEmpty()) {
-            m_toast->showMessage(hkWarn.first(), true, 3200);
-        } else {
-            m_toast->showMessage(QStringLiteral("设置与快捷键已应用生效"));
-        }
-    });
+    connect(&dlg, &SettingsDialog::settingsApplied, &m_guardian, &GuardianController::applySettings);
     dlg.exec();
 }
 
@@ -685,14 +490,6 @@ void MainWindow::checkAutoArrangeBanner() {
     } else {
         m_autoArrangeBanner->hide();
     }
-}
-
-void MainWindow::scheduleMemoryTrim() {
-    QTimer::singleShot(1200, this, [this]() {
-        if (!isVisible()) {
-            MemoryTrimmer::trimWorkingSet();
-        }
-    });
 }
 
 }  // namespace desklock::ui

@@ -11,7 +11,7 @@
 - **新分辨率首次自动保存 & 变动自动跟随**：首次切换到未记录的新分辨率时自动保存初始布局并右下角提示；稳定使用期间整理或增删桌面图标后自动更新当前布局并提示（内置切屏防误存保护窗）。
 - **可视化微缩预览画布（Minimap）**：按真实屏幕比例绘制图标位置与文件夹区分色块，悬停即可查看名称与坐标。
 - **新增文件避让 & 撤销保护**：新放到桌面的文件自动扫描空白网格避让重叠；每次恢复前保留内存快照，支持一键「撤销上次恢复」。
-- **低资源后台守护**：纯事件驱动无高频轮询，支持 `--autostart` 开机静默驻留托盘与闲置内存整理。
+- **极致低资源后台守护**：纯 C++20 原生实现、零高频轮询；`--autostart` 开机零窗体懒加载 + 关闭窗口销毁回收，事件钩子仅绑定桌面 `explorer.exe` PID（实测常驻物理工作集仅 **0.83 MB**）。
 
 ---
 
@@ -29,11 +29,11 @@
 
 ## 下载与安装（Windows SmartScreen 说明）
 
-1. 前往 Releases 页面下载 `DeskLock-Setup-1.1.0.exe`。
+1. 前往 Releases 页面下载 `DeskLock-Setup-1.1.1.exe`。
 2. **Windows SmartScreen 提示处理**：由于个人开源软件未购买商业代码签名证书，首次运行时 Windows Defender SmartScreen 可能弹出蓝色保护框，请点击 **「更多信息」 -> 「仍要运行」**。
 3. **SHA-256 完整性校验**：可在 PowerShell 中运行以下命令比对官网公布的校验值：
    ```powershell
-   Get-FileHash .\DeskLock-Setup-1.1.0.exe -Algorithm SHA256
+   Get-FileHash .\DeskLock-Setup-1.1.1.exe -Algorithm SHA256
    ```
 
 ---
@@ -42,6 +42,7 @@
 
 | 版本 | 安装包文件名 | 体积 | SHA-256 |
 | :--- | :--- | :--- | :--- |
+| `v1.1.1` | `DeskLock-Setup-1.1.1.exe` | 8.51 MB | `9724bf38f6c5316efb1402188442d42e7c6cfcebce556a93d43e6eb1534cadb4` |
 | `v1.1.0` | `DeskLock-Setup-1.1.0.exe` | 8.50 MB | `9837d55fbb6656c7dda8aa2241262ddbe0158d8171e4edebe77dcf42ef63e926` |
 | `v1.0.0` | `DeskLock-Setup-1.0.0.exe` | 8.51 MB | `aa5e6294d99d5f1685c01e251cb73f9c22693b58276ae66eeae985b661a5ea21` |
 

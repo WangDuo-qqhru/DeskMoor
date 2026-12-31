@@ -5,6 +5,12 @@ All notable changes to **DeskLock** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-31
+
+### Performance
+- **开机零窗体懒加载**：抽离无界面后台守护控制器 `GuardianController`，`--autostart` 开机静默启动时完全不创建 `MainWindow`，仅驻留极简托盘与事件监听；关闭主窗口退回托盘后主动销毁窗口对象并触发工作集内存回收（实测 `--autostart` 物理工作集内存仅 `0.83 MB`，私有内存 `4.45 MB`）。
+- **`explorer.exe` 专属事件钩子**：`DesktopChangeWatcher` 拖拽完成 WinEvent 钩子收窄为仅绑定桌面所属 `explorer.exe` PID（支持 `TaskbarCreated` 后自动重绑），游戏、浏览器与办公软件操作零跨进程唤醒。
+
 ## [1.1.0] - 2026-12-31
 
 ### Added

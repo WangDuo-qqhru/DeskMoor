@@ -16,6 +16,10 @@ public:
     explicit DesktopChangeWatcher(int debounceSec = 6, bool installHook = true, QObject* parent = nullptr);
     ~DesktopChangeWatcher() override;
 
+    static DWORD findDesktopExplorerPid();
+    void rebindHook();
+    DWORD hookedProcessId() const { return m_hookedPid; }
+
     void setDebounceSec(int debounceSec);
     int debounceSec() const { return m_debounceSec; }
 
@@ -41,11 +45,13 @@ private:
     static bool isDesktopListViewWindow(HWND hwnd);
 
     int m_debounceSec = 6;
+    bool m_installHookEnabled = true;
     QElapsedTimer m_clock;
     qint64 m_guardUntilMs = 0;
     QFileSystemWatcher m_fsWatcher;
     QTimer m_debounceTimer;
     HWINEVENTHOOK m_winEventHook = nullptr;
+    DWORD m_hookedPid = 0;
 
     static DesktopChangeWatcher* s_instance;
 };

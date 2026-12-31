@@ -9,9 +9,38 @@ namespace desklock {
 
 DesktopChangeWatcher* DesktopChangeWatcher::s_instance = nullptr;
 
+DWORD DesktopChangeWatcher::findDesktopExplorerPid() {
+    HWND progman = FindWindowW(L"Progman", nullptr);
+    HWND defView = progman ? FindWindowExW(progman, nullptr, L"SHELLDLL_DefView", nullptr) : nullptr;
+    if (!defView) {
+        struct SearchCtx {
+            HWND defView = nullptr;
+        } ctx;
+        EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
+            auto* c = reinterpret_cast<SearchCtx*>(lp);
+            HWND dv = FindWindowExW(hwnd, nullptr, L"SHELLDLL_DefView", nullptr);
+            if (dv) {
+                c->defView = dv;
+                return FALSE;
+            }
+            return TRUE;
+        }, reinterpret_cast<LPARAM>(&ctx));
+        defView = ctx.defView;
+    }
+    if (!defView) {
+        return 0;
+    }
+    HWND lv = FindWindowExW(defView, nullptr, L"SysListView32", L"FolderView");
+    HWND target = lv ? lv : defView;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(target, &pid);
+    return pid;
+}
+
 DesktopChangeWatcher::DesktopChangeWatcher(int debounceSec, bool installHook, QObject* parent)
     : QObject(parent)
-    , m_debounceSec(qBound(2, debounceSec, 30)) {
+    , m_debounceSec(qBound(2, debounceSec, 30))
+    , m_installHookEnabled(installHook) {
     m_clock.start();
     m_debounceTimer.setSingleShot(true);
     connect(&m_debounceTimer, &QTimer::timeout, this, &DesktopChangeWatcher::onDebounceTimeout);
@@ -34,16 +63,9 @@ DesktopChangeWatcher::DesktopChangeWatcher(int debounceSec, bool installHook, QO
         triggerObservation();
     });
 
-    if (installHook) {
+    if (m_installHookEnabled) {
         s_instance = this;
-        m_winEventHook = SetWinEventHook(
-            EVENT_SYSTEM_CAPTUREEND,
-            EVENT_SYSTEM_DRAGDROPEND,
-            nullptr,
-            &DesktopChangeWatcher::winEventProc,
-            0,
-            0,
-            WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+        rebindHook();
     }
 }
 
@@ -54,6 +76,35 @@ DesktopChangeWatcher::~DesktopChangeWatcher() {
     }
     if (s_instance == this) {
         s_instance = nullptr;
+    }
+}
+
+void DesktopChangeWatcher::rebindHook() {
+    if (!m_installHookEnabled) {
+        return;
+    }
+    const DWORD pid = findDesktopExplorerPid();
+    if (pid == 0) {
+        return;
+    }
+    if (m_winEventHook && m_hookedPid == pid) {
+        return;
+    }
+    if (m_winEventHook) {
+        UnhookWinEvent(m_winEventHook);
+        m_winEventHook = nullptr;
+        m_hookedPid = 0;
+    }
+    m_winEventHook = SetWinEventHook(
+        EVENT_SYSTEM_CAPTUREEND,
+        EVENT_SYSTEM_DRAGDROPEND,
+        nullptr,
+        &DesktopChangeWatcher::winEventProc,
+        pid,
+        0,
+        WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+    if (m_winEventHook) {
+        m_hookedPid = pid;
     }
 }
 

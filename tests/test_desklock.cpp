@@ -3,6 +3,7 @@
 #include "core/DesktopChangeWatcher.h"
 #include "core/DesktopService.h"
 #include "core/DisplayMonitor.h"
+#include "core/GuardianController.h"
 #include "core/HotkeyManager.h"
 #include "core/LayoutPlacement.h"
 #include "ui/GlassStyle.h"
@@ -293,6 +294,62 @@ private slots:
         QVERIFY(watcher.isGuarded());
     }
 
+    void testGuardianControllerHeadlessAutoRestoreAndAutoSave() {
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_guard_XXXXXX"));
+        QVERIFY(dir.isValid());
+        ConfigStore store(dir.filePath(QStringLiteral("guard.json")));
+
+        auto mock = std::make_shared<MockDesktopBackend>();
+        mock->icons = {{QStringLiteral("x1"), QStringLiteral("Work"), true, QPoint(50, 50)}};
+        DesktopService svc(store, mock, nullptr);
+        DisplayMonitor monitor(1500);
+        DesktopChangeWatcher watcher(6, false);
+        HotkeyManager hotkeys;
+
+        GuardianController guardian(store, svc, monitor, watcher, hotkeys);
+
+        // 1. 切到新分辨率 -> 自动保存初始布局 + 切屏保护窗激活
+        MonitorSnapshot mNew;
+        mNew.monitorRect = QRect(0, 0, 1920, 1080);
+        mNew.workRect = QRect(0, 0, 1920, 1032);
+        mNew.dpi = 96;
+        mNew.primary = true;
+        const DisplayTopology tNew = buildDisplayTopology({mNew});
+
+        guardian.onTopologySettled(tNew);
+        QVERIFY(store.profileByFingerprint(tNew.fingerprint).has_value());
+        QVERIFY(watcher.isGuarded());
+
+        // 2. 切回已存在布局的屏幕 -> 自动恢复，不覆写旧布局
+        MonitorSnapshot mSaved;
+        mSaved.monitorRect = QRect(0, 0, 3840, 2160);
+        mSaved.workRect = QRect(0, 0, 3840, 2088);
+        mSaved.dpi = 144;
+        mSaved.primary = true;
+        const DisplayTopology tSaved = buildDisplayTopology({mSaved});
+
+        LayoutProfile savedProfile;
+        savedProfile.fingerprint = tSaved.fingerprint;
+        savedProfile.alias = QStringLiteral("4K 办公");
+        savedProfile.readableLabel = tSaved.readableLabel;
+        savedProfile.primaryWidth = 3840;
+        savedProfile.primaryHeight = 2160;
+        savedProfile.primaryDpi = 144;
+        savedProfile.workRect = tSaved.primaryWorkRect;
+        savedProfile.icons = {{QStringLiteral("x1"), QStringLiteral("Work"), true, QPoint(120, 120)}};
+        QString err;
+        QVERIFY(store.upsertProfile(savedProfile, err));
+
+        mock->icons[0].pos = QPoint(800, 800);
+        guardian.onTopologySettled(tSaved);
+        QCOMPARE(mock->icons[0].pos, QPoint(120, 120));
+        QVERIFY(svc.canUndoLastRestore());
+
+        // 3. 撤销恢复
+        guardian.undoLastRestore();
+        QCOMPARE(mock->icons[0].pos, QPoint(800, 800));
+    }
+
     void testOffscreenUiSmoke() {
         QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_ui_XXXXXX"));
         QVERIFY(dir.isValid());
@@ -303,10 +360,11 @@ private slots:
         DisplayMonitor monitor(1500);
         DesktopChangeWatcher watcher(6, false);
         HotkeyManager hotkeys;
+        GuardianController guardian(store, svc, monitor, watcher, hotkeys);
 
         desklock::ui::applyGlobalLightStyle(*qApp);
 
-        desklock::ui::MainWindow win(store, svc, monitor, watcher, hotkeys);
+        desklock::ui::MainWindow win(store, svc, monitor, guardian);
         win.resize(980, 640);
         QVERIFY(!win.grab().isNull());
 

@@ -3,6 +3,7 @@
 #include "core/DesktopChangeWatcher.h"
 #include "core/DesktopService.h"
 #include "core/DisplayMonitor.h"
+#include "core/GuardianController.h"
 #include "core/HotkeyManager.h"
 #include "core/MemoryTrimmer.h"
 #include "ui/GlassStyle.h"
@@ -12,38 +13,54 @@
 #include <windows.h>
 #include <objbase.h>
 
-#include <QApplication>
 #include <QAbstractNativeEventFilter>
+#include <QApplication>
+#include <QPointer>
 #include <QTimer>
 
 #include <cstdio>
+#include <functional>
 #include <string>
 
 namespace {
 
 constexpr wchar_t kSingleInstanceMutex[] = L"Local\\DeskLock_SingleInstance_Mutex";
-constexpr wchar_t kWakeupWindowTitlePrefix[] = L"DeskLock v";
+constexpr wchar_t kIpcWindowTitle[] = L"DeskLock_IPC_Wakeup";
 
-class WakeupEventFilter : public QAbstractNativeEventFilter {
+class SystemMessageFilter : public QAbstractNativeEventFilter {
 public:
-    explicit WakeupEventFilter(UINT msgId, desklock::ui::MainWindow& win)
-        : m_msgId(msgId), m_win(win) {}
+    SystemMessageFilter(UINT wakeupMsg,
+                        UINT taskbarCreatedMsg,
+                        std::function<void()> onWakeup,
+                        std::function<void()> onTaskbarCreated)
+        : m_wakeupMsg(wakeupMsg)
+        , m_taskbarCreatedMsg(taskbarCreatedMsg)
+        , m_onWakeup(std::move(onWakeup))
+        , m_onTaskbarCreated(std::move(onTaskbarCreated)) {}
 
     bool nativeEventFilter(const QByteArray& eventType, void* message, qintptr*) override {
         if (eventType != "windows_generic_MSG" && eventType != "windows_dispatcher_MSG") {
             return false;
         }
         auto* msg = static_cast<MSG*>(message);
-        if (msg && msg->message == m_msgId) {
-            m_win.showAndRaise();
+        if (!msg) {
+            return false;
+        }
+        if (msg->message == m_wakeupMsg) {
+            if (m_onWakeup) m_onWakeup();
             return true;
+        }
+        if (m_taskbarCreatedMsg != 0 && msg->message == m_taskbarCreatedMsg) {
+            if (m_onTaskbarCreated) m_onTaskbarCreated();
         }
         return false;
     }
 
 private:
-    UINT m_msgId;
-    desklock::ui::MainWindow& m_win;
+    UINT m_wakeupMsg;
+    UINT m_taskbarCreatedMsg;
+    std::function<void()> m_onWakeup;
+    std::function<void()> m_onTaskbarCreated;
 };
 
 void printConsoleLine(const char* text) {
@@ -67,7 +84,7 @@ void printConsoleLine(const char* text) {
 
 }  // namespace
 
-int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
+int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
     int argc = __argc;
     char** argv = __argv;
 
@@ -86,21 +103,20 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
     const UINT wakeupMsg = RegisterWindowMessageW(L"DeskLock_Wakeup_Message");
+    const UINT taskbarCreatedMsg = RegisterWindowMessageW(L"TaskbarCreated");
     HANDLE hMutex = CreateMutexW(nullptr, FALSE, kSingleInstanceMutex);
     if (hMutex && GetLastError() == ERROR_ALREADY_EXISTS) {
-        EnumWindows([](HWND hwnd, LPARAM lp) -> BOOL {
-            wchar_t title[128]{};
-            GetWindowTextW(hwnd, title, 128);
-            if (wcsncmp(title, kWakeupWindowTitlePrefix, wcslen(kWakeupWindowTitlePrefix)) == 0) {
-                PostMessageW(hwnd, static_cast<UINT>(lp), 0, 0);
-                return FALSE;
-            }
-            return TRUE;
-        }, static_cast<LPARAM>(wakeupMsg));
+        HWND hIpc = FindWindowExW(HWND_MESSAGE, nullptr, L"STATIC", kIpcWindowTitle);
+        if (hIpc) {
+            PostMessageW(hIpc, wakeupMsg, 0, 0);
+        }
         CloseHandle(hMutex);
         CoUninitialize();
         return 0;
     }
+
+    HWND hIpcWnd = CreateWindowExW(0, L"STATIC", kIpcWindowTitle, 0, 0, 0, 0, 0,
+                                   HWND_MESSAGE, nullptr, hInstance, nullptr);
 
     QApplication app(argc, argv);
     app.setApplicationName(QStringLiteral("DeskLock"));
@@ -128,65 +144,109 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) {
     QStringList hkWarnings;
     hotkeyManager.applyBindings(settings.hotkeys, hkWarnings);
 
-    desklock::ui::MainWindow mainWindow(store, service, displayMonitor, desktopWatcher, hotkeyManager);
+    desklock::GuardianController guardian(
+        store, service, displayMonitor, desktopWatcher, hotkeyManager,
+        QCoreApplication::applicationFilePath());
+
     desklock::ui::TrayController tray;
     tray.setAutoRestoreChecked(settings.autoRestoreOnDisplayChange);
     tray.setAutostartChecked(desklock::AutostartManager::isEnabled());
 
-    WakeupEventFilter wakeupFilter(wakeupMsg, mainWindow);
+    QPointer<desklock::ui::MainWindow> mainWindow;
+    auto ensureAndShowMainWindow = [&](bool showGuideIfNeeded) {
+        desktopWatcher.rebindHook();
+        if (!mainWindow) {
+            mainWindow = new desklock::ui::MainWindow(store, service, displayMonitor, guardian);
+            mainWindow->setAttribute(Qt::WA_DeleteOnClose, true);
+            QObject::connect(mainWindow, &desklock::ui::MainWindow::hiddenToTray, &app, [&mainWindow]() {
+                if (mainWindow) {
+                    mainWindow->deleteLater();
+                    mainWindow = nullptr;
+                }
+                QTimer::singleShot(800, []() {
+                    desklock::MemoryTrimmer::trimWorkingSet();
+                });
+            });
+        }
+        mainWindow->showAndRaise();
+        if (showGuideIfNeeded) {
+            QTimer::singleShot(160, [mainWindow]() {
+                if (mainWindow) {
+                    mainWindow->showOnboardingIfNeeded(false);
+                }
+            });
+        }
+    };
+
+    SystemMessageFilter sysFilter(
+        wakeupMsg,
+        taskbarCreatedMsg,
+        [&]() { ensureAndShowMainWindow(false); },
+        [&]() { desktopWatcher.rebindHook(); });
+
     app.installNativeEventFilter(&displayMonitor);
     app.installNativeEventFilter(&hotkeyManager);
-    app.installNativeEventFilter(&wakeupFilter);
+    app.installNativeEventFilter(&sysFilter);
 
     QObject::connect(&hotkeyManager, &desklock::HotkeyManager::saveRequested,
-                     &mainWindow, &desklock::ui::MainWindow::onSaveCurrentLayout);
+                     &guardian, &desklock::GuardianController::saveCurrentLayout);
     QObject::connect(&hotkeyManager, &desklock::HotkeyManager::restoreRequested,
-                     &mainWindow, &desklock::ui::MainWindow::onRestoreSelectedOrCurrent);
+                     &guardian, [&guardian]() { guardian.restoreLayout(); });
     QObject::connect(&hotkeyManager, &desklock::HotkeyManager::toggleWindowRequested,
-                     &mainWindow, [&mainWindow]() {
-                         if (mainWindow.isVisible()) {
-                             mainWindow.hide();
+                     &app, [&]() {
+                         if (mainWindow && mainWindow->isVisible()) {
+                             mainWindow->close();
                          } else {
-                             mainWindow.showAndRaise();
+                             ensureAndShowMainWindow(false);
                          }
                      });
 
     QObject::connect(&tray, &desklock::ui::TrayController::showWindowRequested,
-                     &mainWindow, &desklock::ui::MainWindow::showAndRaise);
+                     &app, [&]() { ensureAndShowMainWindow(false); });
     QObject::connect(&tray, &desklock::ui::TrayController::saveLayoutRequested,
-                     &mainWindow, &desklock::ui::MainWindow::onSaveCurrentLayout);
+                     &guardian, &desklock::GuardianController::saveCurrentLayout);
     QObject::connect(&tray, &desklock::ui::TrayController::restoreLayoutRequested,
-                     &mainWindow, &desklock::ui::MainWindow::onRestoreSelectedOrCurrent);
+                     &guardian, [&guardian]() { guardian.restoreLayout(); });
     QObject::connect(&tray, &desklock::ui::TrayController::autoRestoreToggled,
-                     &mainWindow, &desklock::ui::MainWindow::onToggleAutoRestore);
+                     &guardian, &desklock::GuardianController::setAutoRestoreEnabled);
     QObject::connect(&tray, &desklock::ui::TrayController::autostartToggled,
-                     &mainWindow, &desklock::ui::MainWindow::onToggleAutostart);
+                     &guardian, &desklock::GuardianController::setAutostartEnabled);
     QObject::connect(&tray, &desklock::ui::TrayController::quitRequested,
-                     &mainWindow, [&tray, &mainWindow]() {
+                     &app, [&]() {
                          tray.hideIcon();
-                         mainWindow.onQuitRequested();
+                         if (mainWindow) {
+                             mainWindow->prepareToQuit();
+                             mainWindow->close();
+                         }
+                         app.quit();
                      });
 
-    QObject::connect(&mainWindow, &desklock::ui::MainWindow::autoRestoreChanged,
+    QObject::connect(&guardian, &desklock::GuardianController::autoRestoreChanged,
                      &tray, &desklock::ui::TrayController::setAutoRestoreChecked);
-    QObject::connect(&mainWindow, &desklock::ui::MainWindow::autostartChanged,
+    QObject::connect(&guardian, &desklock::GuardianController::autostartChanged,
                      &tray, &desklock::ui::TrayController::setAutostartChecked);
-    QObject::connect(&mainWindow, &desklock::ui::MainWindow::trayNotifyRequested,
-                     &tray, &desklock::ui::TrayController::showNotification);
+    QObject::connect(&guardian, &desklock::GuardianController::userFeedback,
+                     &tray, [&tray](const QString& title, const QString& msg, bool, bool showTrayNotification) {
+                         if (showTrayNotification) {
+                             tray.showNotification(title, msg);
+                         }
+                     });
+
+    QTimer::singleShot(2000, &guardian, &desklock::GuardianController::runStartupAutoSaveCheck);
 
     if (isAutostart) {
         QTimer::singleShot(1500, []() {
             desklock::MemoryTrimmer::trimWorkingSet();
         });
     } else {
-        mainWindow.showAndRaise();
-        QTimer::singleShot(180, [&mainWindow]() {
-            mainWindow.showOnboardingIfNeeded(false);
-        });
+        ensureAndShowMainWindow(true);
     }
 
     const int rc = app.exec();
     hotkeyManager.unregisterAll();
+    if (hIpcWnd) {
+        DestroyWindow(hIpcWnd);
+    }
     if (hMutex) {
         CloseHandle(hMutex);
     }
