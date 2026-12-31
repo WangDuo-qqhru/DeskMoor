@@ -101,21 +101,13 @@
 
 ## 已归档版本一览
 
-> 每次版本发布均严格保留历史安装包（`v1.0.0` ~ `v1.3.1` 原名 `DeskLock-Setup-*.exe`，`v1.4.0` 起为 `DeskMoor-Setup-*.exe`），[release/SHA256SUMS.txt](release/SHA256SUMS.txt) 自动汇总所有留存版本的 SHA-256 校验值；Git 仓库中每个正式版本均保留对应的 Annotated Tag。
+> 每次版本发布均严格保留历史安装包（从 `DeskMoor-Setup-1.4.0.exe` 起留存），[release/SHA256SUMS.txt](release/SHA256SUMS.txt) 自动汇总所有留存版本的 SHA-256 校验值；Git 仓库中每个正式版本均保留对应的 Annotated Tag。早期演进记录详见 [CHANGELOG.md](CHANGELOG.md)。
 
 | 版本 | 发布日期 | 核心变更摘要 | 安装包产物 |
 | :--- | :--- | :--- | :--- |
-| `v1.4.0` | 2026-12-31 | **正式更名为 DeskMoor 与旧配置自动无痛迁移**：全链路品牌、可执行程序（`DeskMoor.exe`）、安装包（`DeskMoor-Setup-1.4.0.exe`）、C++ 命名空间与注册表更名为 `DeskMoor`；首次启动自动无损迁移旧版 `DeskLock/config.json`（保留旧文件不删除），重绘图标与向导插图 | `release/DeskMoor-Setup-1.4.0.exe` |
-| `v1.3.1` | 2026-12-31 | **按分辨率命名导出、专用导出目录与 UI 全面升级**：新增按分辨率+模式+时间戳自动命名导出与独立 `Exports` 文件夹（支持设置页自定义路径）；引入矢量自绘修复勾选框对勾 `✓` 与下拉框箭头 `⌄`；重构左侧等宽工具栏与三行卡片代理消除文字裁切与省略号；微缩图支持扩展双屏虚线分区及任务栏内嵌图例 | `release/DeskLock-Setup-1.3.1.exe` |
-| `v1.3.0` | 2026-12-31 | **扩展 / 复制 / 单屏智能两级匹配与全屏免打扰**：基于 `QueryDisplayConfig` 识别 `[单屏]` / `[扩展]` / `[复制]`，未知新拓扑先按同主屏规格兜底归位、15s 稳定后再建档；支持保留扩展副屏（含负坐标）坐标与跨电脑按名精准导入；新增 D3D 全屏/PPT 勿扰检测、锁屏解锁 & 休眠唤醒静默巡检、切屏 2s 二次校对、自启路径自愈与 0 图标空保护 | `release/DeskLock-Setup-1.3.0.exe` |
-| `v1.2.2` | 2026-12-31 | **防死锁加固与 60s 驻留稳定性验证**：修复 `WM_DEVICECHANGE` 外设广播锁死过渡锁，新增 `displayTransitionCancelled()` 闭环解锁；系统回调全部改 `Qt::QueuedConnection` 异步入队；`DesktopListViewBackend` 全量改 `1500ms` 超时保护；修复托盘菜单与图标缓存生命周期，通过 300 次切屏压测与 60s 常驻监控 | `release/DeskLock-Setup-1.2.2.exe` |
-| `v1.2.1` | 2026-12-31 | **大面积乱排熔断与双轨独立配置**：切屏后需稳定停留满 30 秒才监听小幅改动更新；检测到 `>=40%`（或 `>=8` 个且 `>=30%`）图标同时移位自动熔断拒绝覆盖；配置主键拆分为 `default::` 与 `custom::`，用户导入/另存布局完全独立不重合；左侧列表启用 `Qt::ElideNone` 消除重命名省略号 | `release/DeskLock-Setup-1.2.1.exe` |
-| `v1.2.0` | 2026-12-31 | **彻底根治切屏时序竞态与误覆盖**：新增不可见顶层广播窗口解决无主窗体漏收 `WM_DISPLAYCHANGE`；引入切屏过渡锁与指纹强校验门禁，默认防抖缩至 `600ms`，切屏优先恢复旧布局、新屏延迟 `15s` 建档；新增 `previousIcons` 上一版备份与主界面「回退上一版保存」 | `release/DeskLock-Setup-1.2.0.exe` |
-| `v1.1.1` | 2026-12-31 | **极低后台占用与开机零窗体懒加载**：抽离无界面守护控制器 `GuardianController`，`--autostart` 启动不创建 `MainWindow`、关闭退回托盘主动销毁窗口并回收工作集；`DesktopChangeWatcher` 钩子收窄为仅绑定桌面 `explorer.exe` PID（实测常驻物理工作集仅 `0.83 MB`） | `release/DeskLock-Setup-1.1.1.exe` |
-| `v1.1.0` | 2026-12-31 | **新分辨率自动建档与系统通知乱码修复**：切换到未记录新分辨率自动保存初始布局；新增事件驱动 `DesktopChangeWatcher` 在稳定期自动保存小幅变动并带切屏保护窗；`version.rc` 加 `#pragma code_page(65001)` 修复系统通知栏中文乱码 | `release/DeskLock-Setup-1.1.0.exe` |
-| `v1.0.0` | 2026-12-31 | **DeskLock 首发版本**：多屏拓扑指纹识别（Per-Monitor DPI V2）；官方 `IFolderView` COM 主引擎 + `SysListView32` 备用引擎；切屏防抖只读恢复、新增文件空闲网格避让、内存快照撤销、通透浅色玻璃 UI（Minimap / 坐标表 / 新手引导 / 全局快捷键）与 NSIS 白名单安全安装包 | `release/DeskLock-Setup-1.0.0.exe` |
+| `v1.4.0` | 2026-12-31 | **正式更名为 DeskMoor 与旧配置自动无痛迁移**：全链路品牌、可执行程序（`DeskMoor.exe`）、安装包（`DeskMoor-Setup-1.4.0.exe`）、C++ 命名空间与注册表更名为 `DeskMoor`；首次启动自动无损迁移旧版 `DeskLock/config.json`（保留旧文件不删除），重绘图标与向导插图；集成按分辨率命名导出、专用 `Exports` 文件夹与通透浅色 UI 全面优化 | `release/DeskMoor-Setup-1.4.0.exe` |
 
-> 最新版本 `v1.4.0` 安装包 SHA-256：`4470CDB59D0160B2189915AB8B2A1AFA65740FB0FC01DF30FBA8BA2DC355FEC3`（完整历史版本校验值见 [release/SHA256SUMS.txt](release/SHA256SUMS.txt)）。
+> 最新版本 `v1.4.0` 安装包 SHA-256：`4470CDB59D0160B2189915AB8B2A1AFA65740FB0FC01DF30FBA8BA2DC355FEC3`（完整校验值见 [release/SHA256SUMS.txt](release/SHA256SUMS.txt)）。
 
 ---
 

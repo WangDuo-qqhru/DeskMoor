@@ -129,10 +129,7 @@ if (-not (Test-Path $setupExe)) {
 $info = Get-Item $setupExe
 $hash = (Get-FileHash -Path $setupExe -Algorithm SHA256).Hash
 $sumFile = Join-Path $ReleaseDir 'SHA256SUMS.txt'
-$allInstallers = @()
-$allInstallers += Get-ChildItem -Path $ReleaseDir -Filter 'DeskMoor-Setup-*.exe'
-$allInstallers += Get-ChildItem -Path $ReleaseDir -Filter 'DeskLock-Setup-*.exe'
-$allInstallers = $allInstallers | Sort-Object Name -Unique
+$allInstallers = Get-ChildItem -Path $ReleaseDir -Filter 'DeskMoor-Setup-*.exe' | Sort-Object Name
 $sumLines = foreach ($item in $allInstallers) {
     $h = (Get-FileHash -Path $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     "{0}  {1}" -f $h, $item.Name
