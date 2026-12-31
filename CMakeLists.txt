@@ -68,6 +68,7 @@ target_link_libraries(desklock_core PUBLIC
     user32
     shcore
     advapi32
+    wtsapi32
 )
 
 set(UI_SOURCES

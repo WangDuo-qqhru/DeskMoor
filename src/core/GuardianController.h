@@ -19,6 +19,7 @@ class GuardianController : public QObject {
 
 public:
     using TopologyProvider = std::function<DisplayTopology()>;
+    using FullscreenProvider = std::function<bool()>;
 
     GuardianController(ConfigStore& store,
                        DesktopService& service,
@@ -29,6 +30,7 @@ public:
                        QObject* parent = nullptr);
 
     void setTopologyProviderForTest(TopologyProvider provider);
+    void setFullscreenProviderForTest(FullscreenProvider provider);
     void setMinStableMsForTest(int ms) { m_minStableMsForAutoSave = ms; }
     bool isTransitionLocked() const { return m_transitionLocked; }
     QString settledFingerprint() const { return m_settledFingerprint; }
@@ -48,6 +50,7 @@ public slots:
     void onDisplayTransitionCancelled();
     void onTopologySettled(const desklock::DisplayTopology& topo);
     void onDesktopChangeSettled();
+    void onSessionResumedOrUnlocked();
 
 signals:
     void profilesUpdated(const QString& focusFingerprint);
@@ -59,9 +62,11 @@ signals:
 
 private slots:
     void onNewDisplaySettleTimeout();
+    void onVerifyRestoreTimeout();
 
 private:
     DisplayTopology currentLiveTopology();
+    bool isFullscreenBusy() const;
 
     ConfigStore& m_store;
     DesktopService& m_service;
@@ -70,6 +75,7 @@ private:
     HotkeyManager& m_hotkeys;
     QString m_exePath;
     TopologyProvider m_topologyProvider;
+    FullscreenProvider m_fullscreenProvider;
 
     QString m_settledFingerprint;
     bool m_transitionLocked = false;
@@ -79,6 +85,9 @@ private:
     QTimer m_newDisplaySettleTimer;
     QString m_pendingNewDisplayFp;
     DisplayTopology m_pendingNewDisplayTopo;
+    QTimer m_verifyRestoreTimer;
+    QString m_verifyProfileKey;
+    DisplayTopology m_verifyTopo;
 };
 
 }  // namespace desklock

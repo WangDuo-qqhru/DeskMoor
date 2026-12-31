@@ -20,6 +20,7 @@ PlacementPlan computeLayoutPlacement(const LayoutProfile& savedProfile,
                                      const QVector<DesktopIconItem>& currentIcons,
                                      const QRect& currentWorkRect,
                                      int currentDpi,
-                                     NewIconPolicy newIconPolicy);
+                                     NewIconPolicy newIconPolicy,
+                                     const QVector<QRect>& allWorkRects = {});
 
 }  // namespace desklock

@@ -5,6 +5,18 @@ All notable changes to **DeskLock** will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-31
+
+### Added
+- **扩展 / 复制 / 单屏智能两级匹配**：基于 `QueryDisplayConfig` 精确识别 `[单屏]` / `[扩展]` / `[复制]` 模式。复制模式按实际逻辑分辨率与 DPI 匹配，扩展模式按完整多屏拓扑匹配；当切换至未记录的新拓扑（如从“扩展 4K+1080p”切到“仅 4K 单屏”）时，自动进行同主屏规格二线兜底归位，稳定 15 秒后再为新拓扑独立建档。
+- **全屏游戏 / 演示免打扰**：通过 `SHQueryUserNotificationState` 检测 D3D 全屏游戏、独占演示与勿扰模式，期间跳过自动建档与系统通知，防止游戏分辨率污染布局。
+- **锁屏解锁 & 休眠唤醒静默巡检**：监听 `WM_WTSSESSION_CHANGE`（解锁）与 `WM_POWERBROADCAST`（唤醒），1.2 秒后静默检查桌面是否被息屏/DP 断连挤乱，仅在确实移位时自动归位。
+- **切屏 2 秒静默二次校对 + 自启路径自愈**：切屏归位 2 秒后静默复查一次防止 Explorer 延迟重排；程序启动时自动校正已开启的开机自启注册表路径。
+
+### Fixed
+- **多屏扩展副屏坐标保留与跨电脑按名匹配**：重构 `LayoutPlacement` 支持全活动显示器联合工作区校验（含负坐标左侧副屏），摆在副屏的图标不再被拉回主屏；副屏拔掉后自动放回主屏空位。修复 `savedByName` 跨容器迭代器比较，跨电脑导入 100% 按图标名精准匹配。
+- **`LVM_SETITEMPOSITION32` 远程传参 & 0 图标空保护**：兜底引擎改用远程 `VirtualAllocEx` 传递 `POINT`（兼容副屏负坐标）；`explorer.exe` 刚重启读到 0 个图标时禁止覆盖保存空配置。
+
 ## [1.2.2] - 2026-12-31
 
 ### Fixed & Hardened

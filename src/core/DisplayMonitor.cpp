@@ -1,13 +1,17 @@
 #include "DisplayMonitor.h"
 
 #include <windows.h>
+#include <shellapi.h>
 #include <shellscalingapi.h>
+#include <wtsapi32.h>
 
 #include <QGuiApplication>
 #include <QMetaObject>
 #include <QScreen>
+#include <QSet>
 
 #include <algorithm>
+#include <vector>
 
 namespace desklock {
 
@@ -95,10 +99,54 @@ DisplayTopology buildDisplayTopology(const QVector<MonitorSnapshot>& rawMonitors
     return topo;
 }
 
+DisplayMode detectCurrentDisplayMode() {
+    UINT32 pathCount = 0;
+    UINT32 modeCount = 0;
+    if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &pathCount, &modeCount) != ERROR_SUCCESS || pathCount == 0) {
+        return DisplayMode::Single;
+    }
+    std::vector<DISPLAYCONFIG_PATH_INFO> paths(pathCount);
+    std::vector<DISPLAYCONFIG_MODE_INFO> modes(modeCount);
+    if (QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &pathCount, paths.data(), &modeCount, modes.data(), nullptr) != ERROR_SUCCESS) {
+        return DisplayMode::Single;
+    }
+    if (pathCount <= 1) {
+        return DisplayMode::Single;
+    }
+    QSet<UINT32> uniqueSources;
+    for (UINT32 i = 0; i < pathCount; ++i) {
+        uniqueSources.insert(paths[i].sourceInfo.id);
+    }
+    return (uniqueSources.size() < static_cast<int>(pathCount)) ? DisplayMode::Clone : DisplayMode::Extend;
+}
+
 DisplayTopology queryCurrentDisplayTopology() {
     QVector<MonitorSnapshot> list;
     EnumDisplayMonitors(nullptr, nullptr, enumMonitorsProc, reinterpret_cast<LPARAM>(&list));
-    return buildDisplayTopology(list);
+    DisplayTopology topo = buildDisplayTopology(list);
+    if (!topo.isValid()) {
+        return topo;
+    }
+    topo.mode = detectCurrentDisplayMode();
+    if (topo.monitors.size() > 1) {
+        topo.mode = DisplayMode::Extend;
+        topo.readableLabel = QStringLiteral("[扩展] ") + topo.readableLabel;
+    } else if (topo.mode == DisplayMode::Clone) {
+        topo.readableLabel = QStringLiteral("[复制] ") + topo.readableLabel;
+    } else {
+        topo.readableLabel = QStringLiteral("[单屏] ") + topo.readableLabel;
+    }
+    return topo;
+}
+
+bool DisplayMonitor::isFullscreenOrBusy() {
+    QUERY_USER_NOTIFICATION_STATE state = QUNS_ACCEPTS_NOTIFICATIONS;
+    if (FAILED(SHQueryUserNotificationState(&state))) {
+        return false;
+    }
+    return state == QUNS_BUSY
+        || state == QUNS_RUNNING_D3D_FULL_SCREEN
+        || state == QUNS_PRESENTATION_MODE;
 }
 
 DisplayMonitor::DisplayMonitor(int debounceMs, QObject* parent)
@@ -130,6 +178,9 @@ DisplayMonitor::DisplayMonitor(int debounceMs, QObject* parent)
         nullptr,
         hInst,
         this);
+    if (m_broadcastHwnd) {
+        WTSRegisterSessionNotification(m_broadcastHwnd, NOTIFY_FOR_THIS_SESSION);
+    }
 
     // Qt QScreen 信号双保险
     if (auto* guiApp = qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
@@ -151,6 +202,7 @@ DisplayMonitor::DisplayMonitor(int debounceMs, QObject* parent)
 
 DisplayMonitor::~DisplayMonitor() {
     if (m_broadcastHwnd) {
+        WTSUnRegisterSessionNotification(m_broadcastHwnd);
         DestroyWindow(m_broadcastHwnd);
         m_broadcastHwnd = nullptr;
     }
@@ -211,6 +263,16 @@ LRESULT CALLBACK DisplayMonitor::broadcastWndProc(HWND hwnd, UINT msg, WPARAM wP
         case WM_SETTINGCHANGE:
             if (wParam == SPI_SETWORKAREA) {
                 QMetaObject::invokeMethod(self, &DisplayMonitor::scheduleTransition, Qt::QueuedConnection);
+            }
+            break;
+        case WM_POWERBROADCAST:
+            if (wParam == PBT_APMRESUMEAUTOMATIC || wParam == PBT_APMRESUMESUSPEND) {
+                QMetaObject::invokeMethod(self, [self]() { emit self->sessionResumedOrUnlocked(); }, Qt::QueuedConnection);
+            }
+            break;
+        case WM_WTSSESSION_CHANGE:
+            if (wParam == WTS_SESSION_UNLOCK) {
+                QMetaObject::invokeMethod(self, [self]() { emit self->sessionResumedOrUnlocked(); }, Qt::QueuedConnection);
             }
             break;
         default:

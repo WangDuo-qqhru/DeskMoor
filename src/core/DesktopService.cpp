@@ -170,6 +170,10 @@ AutoSaveOutcome DesktopService::tryAutoSaveIfChanged(const DisplayTopology& topo
     if (!listCurrentIcons(currentIcons, backendName, outError)) {
         return AutoSaveOutcome::Failed;
     }
+    // 空保护：explorer.exe 刚重启尚未加载完图标时禁止覆盖保存空布局
+    if (currentIcons.isEmpty()) {
+        return AutoSaveOutcome::NotNeeded;
+    }
 
     // 永远只操作该屏幕的默认配置，绝不碰用户自定义/导入配置
     const auto existing = m_store.defaultProfileByFingerprint(topology.fingerprint);
@@ -235,13 +239,24 @@ RestoreResult DesktopService::restoreLayout(const QString& profileIdOrFingerprin
         snapshot.insert(icon.id, icon.pos);
     }
 
+    QVector<QRect> allWorkRects;
+    allWorkRects.reserve(currentTopology.monitors.size());
+    for (const auto& m : currentTopology.monitors) {
+        if (m.workRect.isValid()) {
+            allWorkRects.append(m.workRect);
+        } else if (m.monitorRect.isValid()) {
+            allWorkRects.append(m.monitorRect);
+        }
+    }
+
     const AppSettings settings = m_store.settings();
     const PlacementPlan plan = computeLayoutPlacement(
         *profileOpt,
         currentIcons,
         currentTopology.primaryWorkRect,
         currentTopology.primaryDpi,
-        settings.newIconPolicy);
+        settings.newIconPolicy,
+        allWorkRects);
 
     int moved = 0;
     bool applied = false;
@@ -273,6 +288,20 @@ RestoreResult DesktopService::restoreLayout(const QString& profileIdOrFingerprin
     res.skippedCount = plan.skippedCount;
     res.backendUsed = backendUsed;
     return res;
+}
+
+bool DesktopService::isDesktopDisordered(const QString& profileIdOrFingerprint, QString& outError) {
+    const auto profileOpt = m_store.profileById(profileIdOrFingerprint);
+    if (!profileOpt.has_value()) {
+        return false;
+    }
+    QVector<DesktopIconItem> currentIcons;
+    QString backendUsed;
+    if (!listCurrentIcons(currentIcons, backendUsed, outError) || currentIcons.isEmpty()) {
+        return false;
+    }
+    const LayoutDiffStats diff = analyzeLayoutDiff(profileOpt->icons, currentIcons, 4);
+    return diff.movedCount > 0;
 }
 
 RestoreResult DesktopService::undoLastRestore() {

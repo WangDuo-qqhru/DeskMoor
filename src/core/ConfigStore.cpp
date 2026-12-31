@@ -269,6 +269,19 @@ std::optional<LayoutProfile> ConfigStore::defaultProfileByFingerprint(const QStr
     return std::nullopt;
 }
 
+std::optional<LayoutProfile> ConfigStore::fallbackDefaultByPrimary(int width, int height, int dpi) const {
+    if (width <= 0 || height <= 0) {
+        return std::nullopt;
+    }
+    std::shared_lock lock(m_mutex);
+    for (const auto& p : m_profiles) {
+        if (!p.isCustom && p.primaryWidth == width && p.primaryHeight == height && p.primaryDpi == dpi) {
+            return p;
+        }
+    }
+    return std::nullopt;
+}
+
 std::optional<LayoutProfile> ConfigStore::profileByFingerprint(const QString& fingerprint) const {
     return defaultProfileByFingerprint(fingerprint);
 }

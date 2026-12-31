@@ -13,6 +13,7 @@ class QScreen;
 namespace desklock {
 
 DisplayTopology buildDisplayTopology(const QVector<MonitorSnapshot>& rawMonitors);
+DisplayMode detectCurrentDisplayMode();
 DisplayTopology queryCurrentDisplayTopology();
 
 class DisplayMonitor : public QObject, public QAbstractNativeEventFilter {
@@ -21,6 +22,8 @@ class DisplayMonitor : public QObject, public QAbstractNativeEventFilter {
 public:
     explicit DisplayMonitor(int debounceMs = 600, QObject* parent = nullptr);
     ~DisplayMonitor() override;
+
+    static bool isFullscreenOrBusy();
 
     void setDebounceMs(int debounceMs);
     int debounceMs() const { return m_debounceMs; }
@@ -37,6 +40,7 @@ signals:
     void displayTransitionCancelled();
     void topologyChanged(const desklock::DisplayTopology& topology);
     void topologySettled(const desklock::DisplayTopology& topology);
+    void sessionResumedOrUnlocked();
     void taskbarCreated();
 
 private slots:

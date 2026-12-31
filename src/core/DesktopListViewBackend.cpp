@@ -133,6 +133,11 @@ bool DesktopListViewBackend::applyPositions(const QHash<QString, QPoint>& target
         return false;
     }
 
+    DWORD pid = 0;
+    GetWindowThreadProcessId(lv, &pid);
+    HANDLE hProc = OpenProcess(PROCESS_VM_OPERATION | PROCESS_VM_WRITE, FALSE, pid);
+    void* remotePt = hProc ? VirtualAllocEx(hProc, nullptr, sizeof(POINT), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE) : nullptr;
+
     sendMsgWithTimeout(lv, WM_SETREDRAW, FALSE, 0);
     for (int i = 0; i < current.size(); ++i) {
         auto it = targetPositions.constFind(current[i].id);
@@ -140,14 +145,26 @@ bool DesktopListViewBackend::applyPositions(const QHash<QString, QPoint>& target
             it = targetPositions.constFind(current[i].displayName);
         }
         if (it != targetPositions.constEnd()) {
-            if (sendMsgWithTimeout(lv, LVM_SETITEMPOSITION32, static_cast<WPARAM>(i),
-                                   MAKELPARAM(it.value().x(), it.value().y()))) {
+            bool moved = false;
+            if (hProc && remotePt) {
+                POINT pt{it.value().x(), it.value().y()};
+                if (WriteProcessMemory(hProc, remotePt, &pt, sizeof(POINT), nullptr)) {
+                    moved = sendMsgWithTimeout(lv, LVM_SETITEMPOSITION32, static_cast<WPARAM>(i),
+                                               reinterpret_cast<LPARAM>(remotePt));
+                }
+            } else {
+                moved = sendMsgWithTimeout(lv, LVM_SETITEMPOSITION32, static_cast<WPARAM>(i),
+                                           MAKELPARAM(it.value().x(), it.value().y()));
+            }
+            if (moved) {
                 ++outMovedCount;
             }
         }
     }
     sendMsgWithTimeout(lv, WM_SETREDRAW, TRUE, 0);
     RedrawWindow(lv, nullptr, nullptr, RDW_INVALIDATE | RDW_UPDATENOW);
+    if (remotePt) VirtualFreeEx(hProc, remotePt, 0, MEM_RELEASE);
+    if (hProc) CloseHandle(hProc);
     return true;
 }
 

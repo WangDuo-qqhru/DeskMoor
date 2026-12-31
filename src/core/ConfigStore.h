@@ -23,6 +23,7 @@ public:
     QVector<LayoutProfile> profiles() const;
     std::optional<LayoutProfile> profileById(const QString& profileId) const;
     std::optional<LayoutProfile> defaultProfileByFingerprint(const QString& fingerprint) const;
+    std::optional<LayoutProfile> fallbackDefaultByPrimary(int width, int height, int dpi) const;
     std::optional<LayoutProfile> profileByFingerprint(const QString& fingerprint) const;
     bool upsertProfile(const LayoutProfile& profile, QString& outError, bool preserveBackup = true);
     bool duplicateAsCustomProfile(const LayoutProfile& source,

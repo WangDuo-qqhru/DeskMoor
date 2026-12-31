@@ -26,18 +26,35 @@ GuardianController::GuardianController(ConfigStore& store,
     connect(&m_newDisplaySettleTimer, &QTimer::timeout,
             this, &GuardianController::onNewDisplaySettleTimeout);
 
+    m_verifyRestoreTimer.setSingleShot(true);
+    connect(&m_verifyRestoreTimer, &QTimer::timeout,
+            this, &GuardianController::onVerifyRestoreTimeout);
+
     connect(&m_monitor, &DisplayMonitor::displayChangeStarted,
             this, &GuardianController::onDisplayChangeStarted);
     connect(&m_monitor, &DisplayMonitor::displayTransitionCancelled,
             this, &GuardianController::onDisplayTransitionCancelled);
     connect(&m_monitor, &DisplayMonitor::topologySettled,
             this, &GuardianController::onTopologySettled);
+    connect(&m_monitor, &DisplayMonitor::sessionResumedOrUnlocked,
+            this, &GuardianController::onSessionResumedOrUnlocked);
     connect(&m_watcher, &DesktopChangeWatcher::desktopChangeSettled,
             this, &GuardianController::onDesktopChangeSettled);
 }
 
 void GuardianController::setTopologyProviderForTest(TopologyProvider provider) {
     m_topologyProvider = std::move(provider);
+}
+
+void GuardianController::setFullscreenProviderForTest(FullscreenProvider provider) {
+    m_fullscreenProvider = std::move(provider);
+}
+
+bool GuardianController::isFullscreenBusy() const {
+    if (m_fullscreenProvider) {
+        return m_fullscreenProvider();
+    }
+    return DisplayMonitor::isFullscreenOrBusy();
 }
 
 DisplayTopology GuardianController::currentLiveTopology() {
@@ -202,7 +219,7 @@ void GuardianController::applySettings(const AppSettings& newSettings, bool auto
 }
 
 void GuardianController::runStartupAutoSaveCheck() {
-    if (m_transitionLocked || m_watcher.isGuarded()) {
+    if (m_transitionLocked || m_watcher.isGuarded() || isFullscreenBusy()) {
         return;
     }
     const AppSettings s = m_store.settings();
@@ -229,9 +246,10 @@ void GuardianController::runStartupAutoSaveCheck() {
 }
 
 void GuardianController::onDisplayChangeStarted() {
-    // 切屏开始：立刻开启无限期过渡锁并取消任何待保存的新屏初始建档，彻底封锁自动保存
+    // 切屏开始：立刻开启无限期过渡锁并取消任何待保存的新屏初始建档及二次校对，彻底封锁自动保存
     m_transitionLocked = true;
     m_newDisplaySettleTimer.stop();
+    m_verifyRestoreTimer.stop();
     m_pendingNewDisplayFp.clear();
     m_watcher.pauseForGuard(20000);
 }
@@ -247,13 +265,15 @@ void GuardianController::onTopologySettled(const DisplayTopology& topo) {
         return;
     }
     m_newDisplaySettleTimer.stop();
+    m_verifyRestoreTimer.stop();
     m_pendingNewDisplayFp.clear();
     m_settledFingerprint = topo.fingerprint;
     m_settledAtMs = m_stableClock.elapsed();
 
     const AppSettings s = m_store.settings();
+    const bool fullscreenNow = isFullscreenBusy();
 
-    // 第一步永远先查找该屏幕的默认配置：存在则优先立即恢复，绝不先存再改！
+    // 第一级：精确匹配该屏幕拓扑的默认配置（最高优先级：立刻恢复旧配置，绝不先存再改！）
     const auto defProf = m_store.defaultProfileByFingerprint(topo.fingerprint);
     if (defProf.has_value()) {
         emit profilesUpdated(defProf->effectiveId());
@@ -265,11 +285,16 @@ void GuardianController::onTopologySettled(const DisplayTopology& topo) {
             m_settledAtMs = m_stableClock.elapsed();
             if (res.success) {
                 emit undoAvailabilityChanged(m_service.canUndoLastRestore());
-                const QString msg = QStringLiteral("已切换至 %1，自动归位 %2 个桌面图标")
-                                        .arg(topo.readableLabel)
-                                        .arg(res.restoredCount);
-                emit userFeedback(QStringLiteral("DeskLock 已自动恢复默认布局"),
-                                  msg, false, s.showToastNotifications);
+                m_verifyProfileKey = defProf->effectiveId();
+                m_verifyTopo = topo;
+                m_verifyRestoreTimer.start(2000);
+                if (!fullscreenNow) {
+                    const QString msg = QStringLiteral("已切换至 %1，自动归位 %2 个桌面图标")
+                                            .arg(topo.readableLabel)
+                                            .arg(res.restoredCount);
+                    emit userFeedback(QStringLiteral("DeskLock 已自动恢复默认布局"),
+                                      msg, false, s.showToastNotifications);
+                }
             }
         } else {
             m_transitionLocked = false;
@@ -278,11 +303,31 @@ void GuardianController::onTopologySettled(const DisplayTopology& topo) {
         return;
     }
 
-    // 未找到该屏幕默认配置：15 秒确认屏幕稳定后再创建一份默认配置并锁定
+    // 第二级：同主屏分辨率 + DPI 兜底匹配（如从“扩展 4K+1080p”切到“仅 4K 单屏”或复制模式复用）
+    const auto fallbackProf = m_store.fallbackDefaultByPrimary(
+        topo.primaryWidth, topo.primaryHeight, topo.primaryDpi);
+    if (fallbackProf.has_value() && s.autoRestoreOnDisplayChange && !fullscreenNow) {
+        m_watcher.pauseForGuard(15000);
+        const RestoreResult res = m_service.restoreLayout(fallbackProf->effectiveId(), topo);
+        m_transitionLocked = false;
+        m_watcher.pauseForGuard(15000);
+        m_settledAtMs = m_stableClock.elapsed();
+        if (res.success) {
+            emit undoAvailabilityChanged(m_service.canUndoLastRestore());
+            const QString msg = QStringLiteral("已按主屏规格借用「%1」归位 %2 个图标")
+                                    .arg(fallbackProf->alias.isEmpty() ? fallbackProf->readableLabel : fallbackProf->alias)
+                                    .arg(res.restoredCount);
+            emit userFeedback(QStringLiteral("DeskLock 已智能适配布局"),
+                              msg, false, s.showToastNotifications);
+        }
+    } else {
+        m_transitionLocked = false;
+        m_watcher.pauseForGuard(15000);
+    }
+
+    // 第三级：新拓扑 15 秒确认屏幕稳定（且非全屏游戏态）后再为其创建独立默认配置
     emit profilesUpdated(QString());
-    m_transitionLocked = false;
-    m_watcher.pauseForGuard(15000);
-    if (s.autoSaveOnNewDisplay) {
+    if (s.autoSaveOnNewDisplay && !fullscreenNow) {
         m_pendingNewDisplayFp = topo.fingerprint;
         m_pendingNewDisplayTopo = topo;
         m_newDisplaySettleTimer.start(15000);
@@ -290,7 +335,7 @@ void GuardianController::onTopologySettled(const DisplayTopology& topo) {
 }
 
 void GuardianController::onNewDisplaySettleTimeout() {
-    if (m_transitionLocked || m_pendingNewDisplayFp.isEmpty()) {
+    if (m_transitionLocked || m_pendingNewDisplayFp.isEmpty() || isFullscreenBusy()) {
         return;
     }
     const AppSettings s = m_store.settings();
@@ -316,6 +361,55 @@ void GuardianController::onNewDisplaySettleTimeout() {
         emit userFeedback(QStringLiteral("DeskLock 已创建新屏幕默认布局"),
                           msg, false, s.showToastNotifications);
     }
+}
+
+void GuardianController::onVerifyRestoreTimeout() {
+    if (m_transitionLocked || m_verifyProfileKey.isEmpty()) {
+        return;
+    }
+    const DisplayTopology liveTopo = currentLiveTopology();
+    if (!liveTopo.isValid() || liveTopo.fingerprint != m_verifyTopo.fingerprint) {
+        return;
+    }
+    QString err;
+    if (m_service.isDesktopDisordered(m_verifyProfileKey, err)) {
+        m_watcher.pauseForGuard(10000);
+        m_service.restoreLayout(m_verifyProfileKey, liveTopo);
+    }
+}
+
+void GuardianController::onSessionResumedOrUnlocked() {
+    QTimer::singleShot(1200, this, [this]() {
+        if (m_transitionLocked || isFullscreenBusy()) {
+            return;
+        }
+        const AppSettings s = m_store.settings();
+        if (!s.autoRestoreOnDisplayChange) {
+            return;
+        }
+        const DisplayTopology liveTopo = currentLiveTopology();
+        if (!liveTopo.isValid()) {
+            return;
+        }
+        if (liveTopo.fingerprint != m_settledFingerprint) {
+            onTopologySettled(liveTopo);
+            return;
+        }
+        const auto defProf = m_store.defaultProfileByFingerprint(liveTopo.fingerprint);
+        if (!defProf.has_value()) {
+            return;
+        }
+        QString err;
+        if (m_service.isDesktopDisordered(defProf->effectiveId(), err)) {
+            m_watcher.pauseForGuard(15000);
+            const RestoreResult res = m_service.restoreLayout(defProf->effectiveId(), liveTopo);
+            if (res.success && s.showToastNotifications) {
+                emit userFeedback(QStringLiteral("DeskLock 唤醒巡检归位"),
+                                  QStringLiteral("检测到息屏/锁屏后图标移位，已自动归位 %1 个图标").arg(res.restoredCount),
+                                  false, true);
+            }
+        }
+    });
 }
 
 void GuardianController::onDesktopChangeSettled() {

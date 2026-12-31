@@ -664,6 +664,107 @@ private slots:
         }
     }
 
+    void testMultiMonitorPreservesSecondaryIconsAndCrossUserNameMatch() {
+        LayoutProfile saved;
+        saved.fingerprint = QStringLiteral("P_3840x2160@144__S_1920x1080@96");
+        saved.primaryWidth = 3840;
+        saved.primaryHeight = 2160;
+        saved.primaryDpi = 144;
+        saved.icons = {
+            {QStringLiteral("C:\\Users\\Alice\\Desktop\\Primary.txt"), QStringLiteral("Primary.txt"), false, QPoint(40, 40)},
+            {QStringLiteral("C:\\Users\\Alice\\Desktop\\RightSec.txt"), QStringLiteral("RightSec.txt"), false, QPoint(4100, 120)},
+            {QStringLiteral("C:\\Users\\Alice\\Desktop\\LeftSec.txt"), QStringLiteral("LeftSec.txt"), false, QPoint(-800, 120)}
+        };
+
+        // 模拟在另一台电脑/账户下（Bob 路径不同，但图标名称一致）且处于三屏扩展模式（含左副屏和右副屏）
+        QVector<DesktopIconItem> current = {
+            {QStringLiteral("C:\\Users\\Bob\\Desktop\\Primary.txt"), QStringLiteral("Primary.txt"), false, QPoint(0, 0)},
+            {QStringLiteral("C:\\Users\\Bob\\Desktop\\RightSec.txt"), QStringLiteral("RightSec.txt"), false, QPoint(0, 0)},
+            {QStringLiteral("C:\\Users\\Bob\\Desktop\\LeftSec.txt"), QStringLiteral("LeftSec.txt"), false, QPoint(0, 0)}
+        };
+
+        const QRect primaryWork(0, 0, 3840, 2088);
+        const QVector<QRect> allWorkRects = {
+            QRect(-1920, 0, 1920, 1032),
+            primaryWork,
+            QRect(3840, 0, 1920, 1032)
+        };
+
+        const PlacementPlan multiPlan = computeLayoutPlacement(
+            saved, current, primaryWork, 144, NewIconPolicy::AvoidOverlap, allWorkRects);
+        QCOMPARE(multiPlan.restoredCount, 3);
+        QCOMPARE(multiPlan.targetPositions.value(QStringLiteral("C:\\Users\\Bob\\Desktop\\RightSec.txt")), QPoint(4100, 120));
+        QCOMPARE(multiPlan.targetPositions.value(QStringLiteral("C:\\Users\\Bob\\Desktop\\LeftSec.txt")), QPoint(-800, 120));
+
+        // 拔掉两个副屏变为单屏后：原本在副屏的图标必须被安全放回主屏工作区内部，不掉出屏幕外
+        const PlacementPlan singlePlan = computeLayoutPlacement(
+            saved, current, primaryWork, 144, NewIconPolicy::AvoidOverlap, {primaryWork});
+        QCOMPARE(singlePlan.restoredCount, 3);
+        const QPoint clampedRight = singlePlan.targetPositions.value(QStringLiteral("C:\\Users\\Bob\\Desktop\\RightSec.txt"));
+        const QPoint clampedLeft = singlePlan.targetPositions.value(QStringLiteral("C:\\Users\\Bob\\Desktop\\LeftSec.txt"));
+        QVERIFY(primaryWork.contains(clampedRight));
+        QVERIFY(primaryWork.contains(clampedLeft));
+        QVERIFY(clampedRight != QPoint(40, 40));
+        QVERIFY(clampedLeft != QPoint(40, 40));
+    }
+
+    void testTwoTierPrimaryFallbackAndEmptyIconGuardAndFullscreenSkip() {
+        QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_v130_XXXXXX"));
+        QVERIFY(dir.isValid());
+        ConfigStore store(dir.filePath(QStringLiteral("v130.json")));
+
+        auto mock = std::make_shared<MockDesktopBackend>();
+        mock->icons = {{QStringLiteral("id1"), QStringLiteral("Work"), true, QPoint(240, 180)}};
+        DesktopService svc(store, mock, nullptr);
+        DisplayMonitor monitor(600);
+        DesktopChangeWatcher watcher(6, false);
+        HotkeyManager hotkeys;
+
+        // 仅保存了“扩展（4K 主 + 1080p 副）”默认配置
+        MonitorSnapshot m4k;
+        m4k.monitorRect = QRect(0, 0, 3840, 2160);
+        m4k.workRect = QRect(0, 0, 3840, 2088);
+        m4k.dpi = 144;
+        m4k.primary = true;
+        MonitorSnapshot mSec;
+        mSec.monitorRect = QRect(3840, 0, 1920, 1080);
+        mSec.workRect = QRect(3840, 0, 1920, 1032);
+        mSec.dpi = 96;
+        mSec.primary = false;
+        const DisplayTopology tExtend = buildDisplayTopology({m4k, mSec});
+        const DisplayTopology tSingle4K = buildDisplayTopology({m4k});
+
+        LayoutProfile saved;
+        QString err;
+        QVERIFY(svc.saveCurrentLayout(tExtend, QStringLiteral("扩展4K"), saved, err));
+
+        // 1. 0 图标空保护：explorer 重启瞬间读到 0 个图标，绝不覆写
+        mock->icons.clear();
+        QCOMPARE(svc.tryAutoSaveIfChanged(tExtend, false, true, saved, err), AutoSaveOutcome::NotNeeded);
+        QCOMPARE(store.defaultProfileByFingerprint(tExtend.fingerprint)->icons.size(), 1);
+
+        // 2. 切到从未保存过的“仅 4K 单屏” -> 两级兜底匹配立即借用 4K 主屏布局把挤乱的图标归位
+        mock->icons = {{QStringLiteral("id1"), QStringLiteral("Work"), true, QPoint(900, 900)}};
+        GuardianController guardian(store, svc, monitor, watcher, hotkeys);
+        guardian.setTopologyProviderForTest([&]() { return tSingle4K; });
+        bool simFullscreen = false;
+        guardian.setFullscreenProviderForTest([&]() { return simFullscreen; });
+
+        guardian.onTopologySettled(tSingle4K);
+        QCOMPARE(mock->icons[0].pos, QPoint(240, 180));
+
+        // 3. 全屏游戏态切到新分辨率 -> 不触发建档
+        simFullscreen = true;
+        MonitorSnapshot mGame;
+        mGame.monitorRect = QRect(0, 0, 1280, 960);
+        mGame.workRect = QRect(0, 0, 1280, 960);
+        mGame.dpi = 96;
+        mGame.primary = true;
+        const DisplayTopology tGame = buildDisplayTopology({mGame});
+        guardian.onTopologySettled(tGame);
+        QVERIFY(!store.defaultProfileByFingerprint(tGame.fingerprint).has_value());
+    }
+
     void testOffscreenUiSmoke() {
         QTemporaryDir dir(QDir::currentPath() + QStringLiteral("/desklock_ui_XXXXXX"));
         QVERIFY(dir.isValid());

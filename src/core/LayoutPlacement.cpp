@@ -18,6 +18,14 @@ bool collidesWithAny(const QPoint& candidate,
     return false;
 }
 
+bool isWithinWorkArea(const QPoint& pos, const QRect& wr, int marginX, int marginY) {
+    if (!wr.isValid() || wr.width() <= marginX || wr.height() <= marginY) {
+        return false;
+    }
+    return pos.x() >= wr.left() && pos.x() <= (wr.right() - marginX)
+        && pos.y() >= wr.top() && pos.y() <= (wr.bottom() - marginY);
+}
+
 QPoint clampToWorkArea(const QPoint& pos, const QRect& workRect, int marginX, int marginY) {
     if (!workRect.isValid() || workRect.width() <= marginX || workRect.height() <= marginY) {
         return pos;
@@ -29,13 +37,42 @@ QPoint clampToWorkArea(const QPoint& pos, const QRect& workRect, int marginX, in
     return QPoint(qBound(minX, pos.x(), maxX), qBound(minY, pos.y(), maxY));
 }
 
+bool findFreeGridInWorkArea(const QRect& workRect,
+                            double scale,
+                            int cellW,
+                            int cellH,
+                            int collisionX,
+                            int collisionY,
+                            const QVector<QPoint>& occupied,
+                            QPoint& outChosen) {
+    if (!workRect.isValid()) {
+        return false;
+    }
+    const int startX = workRect.left() + qRound(16.0 * scale);
+    const int startY = workRect.top() + qRound(16.0 * scale);
+    const int maxX = workRect.right() - cellW + 1;
+    const int maxY = workRect.bottom() - cellH + 1;
+
+    for (int x = startX; x <= maxX; x += cellW) {
+        for (int y = startY; y <= maxY; y += cellH) {
+            const QPoint candidate(x, y);
+            if (!collidesWithAny(candidate, occupied, collisionX, collisionY)) {
+                outChosen = candidate;
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
 }  // namespace
 
 PlacementPlan computeLayoutPlacement(const LayoutProfile& savedProfile,
                                      const QVector<DesktopIconItem>& currentIcons,
                                      const QRect& currentWorkRect,
                                      int currentDpi,
-                                     NewIconPolicy newIconPolicy) {
+                                     NewIconPolicy newIconPolicy,
+                                     const QVector<QRect>& allWorkRects) {
     PlacementPlan plan;
     QHash<QString, QPoint> savedById;
     QHash<QString, QPoint> savedByName;
@@ -51,6 +88,11 @@ PlacementPlan computeLayoutPlacement(const LayoutProfile& savedProfile,
         }
     }
 
+    QVector<QRect> activeRects = allWorkRects;
+    if (activeRects.isEmpty() && currentWorkRect.isValid()) {
+        activeRects.append(currentWorkRect);
+    }
+
     const double scale = qMax(1.0, static_cast<double>(currentDpi) / 96.0);
     const int cellW = qMax(72, qRound(96.0 * scale));
     const int cellH = qMax(80, qRound(104.0 * scale));
@@ -60,20 +102,57 @@ PlacementPlan computeLayoutPlacement(const LayoutProfile& savedProfile,
     QVector<QPoint> occupied;
     occupied.reserve(currentIcons.size());
     QVector<DesktopIconItem> newIcons;
+    QVector<DesktopIconItem> outOfBoundsSavedIcons;
 
     for (const auto& cur : currentIcons) {
-        auto it = savedById.constFind(cur.id);
-        if (it == savedById.constEnd() && !cur.displayName.isEmpty()) {
-            it = savedByName.constFind(cur.displayName);
+        bool matched = false;
+        QPoint savedPos;
+
+        auto itId = savedById.constFind(cur.id);
+        if (itId != savedById.constEnd()) {
+            matched = true;
+            savedPos = itId.value();
+        } else if (!cur.displayName.isEmpty()) {
+            auto itName = savedByName.constFind(cur.displayName);
+            if (itName != savedByName.constEnd()) {
+                matched = true;
+                savedPos = itName.value();
+            }
         }
-        if (it != savedById.constEnd() && it != savedByName.constEnd()) {
-            const QPoint target = clampToWorkArea(it.value(), currentWorkRect, cellW, cellH);
-            plan.targetPositions.insert(cur.id, target);
-            occupied.append(target);
+
+        if (!matched) {
+            newIcons.append(cur);
+            continue;
+        }
+
+        bool fitsAnyActiveScreen = activeRects.isEmpty();
+        for (const QRect& wr : activeRects) {
+            if (isWithinWorkArea(savedPos, wr, cellW, cellH)) {
+                fitsAnyActiveScreen = true;
+                break;
+            }
+        }
+
+        if (fitsAnyActiveScreen) {
+            plan.targetPositions.insert(cur.id, savedPos);
+            occupied.append(savedPos);
             ++plan.restoredCount;
         } else {
-            newIcons.append(cur);
+            // 例如之前放在副屏，但现在副屏已拔掉：先记下，等主屏其余已占位后找不重叠的空位
+            DesktopIconItem movedOffScreen = cur;
+            movedOffScreen.pos = savedPos;
+            outOfBoundsSavedIcons.append(movedOffScreen);
         }
+    }
+
+    for (const auto& item : outOfBoundsSavedIcons) {
+        QPoint chosen;
+        if (!findFreeGridInWorkArea(currentWorkRect, scale, cellW, cellH, collisionX, collisionY, occupied, chosen)) {
+            chosen = clampToWorkArea(item.pos, currentWorkRect, cellW, cellH);
+        }
+        plan.targetPositions.insert(item.id, chosen);
+        occupied.append(chosen);
+        ++plan.restoredCount;
     }
 
     for (const auto& item : newIcons) {
@@ -84,9 +163,14 @@ PlacementPlan computeLayoutPlacement(const LayoutProfile& savedProfile,
             continue;
         }
 
-        // AvoidOverlap: 先检查当前位置是否已有冲突；无冲突则保持，有冲突则从左上按列扫描空网格
-        if (!collidesWithAny(item.pos, occupied, collisionX, collisionY)
-            && (!currentWorkRect.isValid() || currentWorkRect.contains(item.pos))) {
+        bool inActive = activeRects.isEmpty();
+        for (const QRect& wr : activeRects) {
+            if (wr.contains(item.pos)) {
+                inActive = true;
+                break;
+            }
+        }
+        if (!collidesWithAny(item.pos, occupied, collisionX, collisionY) && inActive) {
             plan.targetPositions.insert(item.id, item.pos);
             occupied.append(item.pos);
             ++plan.placedNewCount;
@@ -94,25 +178,7 @@ PlacementPlan computeLayoutPlacement(const LayoutProfile& savedProfile,
         }
 
         QPoint chosen = item.pos;
-        bool found = false;
-        if (currentWorkRect.isValid()) {
-            const int startX = currentWorkRect.left() + qRound(16.0 * scale);
-            const int startY = currentWorkRect.top() + qRound(16.0 * scale);
-            const int maxX = currentWorkRect.right() - cellW + 1;
-            const int maxY = currentWorkRect.bottom() - cellH + 1;
-
-            for (int x = startX; x <= maxX && !found; x += cellW) {
-                for (int y = startY; y <= maxY; y += cellH) {
-                    const QPoint candidate(x, y);
-                    if (!collidesWithAny(candidate, occupied, collisionX, collisionY)) {
-                        chosen = candidate;
-                        found = true;
-                        break;
-                    }
-                }
-            }
-        }
-
+        findFreeGridInWorkArea(currentWorkRect, scale, cellW, cellH, collisionX, collisionY, occupied, chosen);
         plan.targetPositions.insert(item.id, chosen);
         occupied.append(chosen);
         ++plan.placedNewCount;

@@ -135,6 +135,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE, LPSTR, int) {
 
     desklock::ConfigStore store;
     const desklock::AppSettings settings = store.settings();
+    desklock::AutostartManager::repairPathIfEnabled(QCoreApplication::applicationFilePath());
 
     desklock::DesktopService service(store);
     desklock::DisplayMonitor displayMonitor(settings.debounceMs);

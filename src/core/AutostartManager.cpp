@@ -59,4 +59,25 @@ bool AutostartManager::setEnabled(bool enabled, const QString& exePath, QString&
     return true;
 }
 
+void AutostartManager::repairPathIfEnabled(const QString& currentExePath) {
+    HKEY hKey = nullptr;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunRegPath, 0, KEY_READ, &hKey) != ERROR_SUCCESS) {
+        return;
+    }
+    wchar_t buf[1024]{};
+    DWORD size = sizeof(buf);
+    DWORD type = 0;
+    const LONG rc = RegQueryValueExW(hKey, kValueName, nullptr, &type, reinterpret_cast<LPBYTE>(buf), &size);
+    RegCloseKey(hKey);
+    if (rc != ERROR_SUCCESS || (type != REG_SZ && type != REG_EXPAND_SZ)) {
+        return;
+    }
+    const QString existing = QString::fromWCharArray(buf);
+    const QString expected = QStringLiteral("\"%1\" --autostart").arg(QDir::toNativeSeparators(currentExePath));
+    if (existing.compare(expected, Qt::CaseInsensitive) != 0) {
+        QString ignored;
+        setEnabled(true, currentExePath, ignored);
+    }
+}
+
 }  // namespace desklock

@@ -24,9 +24,16 @@ struct MonitorSnapshot {
     }
 };
 
+enum class DisplayMode {
+    Single = 0,
+    Extend = 1,
+    Clone = 2
+};
+
 struct DisplayTopology {
     QString fingerprint;
     QString readableLabel;
+    DisplayMode mode = DisplayMode::Single;
     int primaryWidth = 0;
     int primaryHeight = 0;
     int primaryDpi = 96;

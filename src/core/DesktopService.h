@@ -62,6 +62,7 @@ public:
                                          QString& outError);
 
     RestoreResult restoreLayout(const QString& profileIdOrFingerprint, const DisplayTopology& currentTopology);
+    bool isDesktopDisordered(const QString& profileIdOrFingerprint, QString& outError);
     bool canUndoLastRestore() const { return !m_undoSnapshot.isEmpty(); }
     RestoreResult undoLastRestore();
 
