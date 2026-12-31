@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to **DeskMoor** (formerly *DeskLock*) will be documented in this file.
+All notable changes to **DeskMoor** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
@@ -8,21 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.4.0] - 2026-12-31
 
 ### Changed
-- **正式更名为 DeskMoor（避免开源项目重名）**：
-  - 全链路品牌与工程标识重塑：`DeskLock` → `DeskMoor`（可执行文件 `DeskMoor.exe`、安装包 `DeskMoor-Setup-1.4.0.exe`、C++ 命名空间 `deskmoor`、独立安装目录 `\DeskMoor`、全新应用图标 `assets/deskmoor.ico` 与安装向导插图）。
-  - **旧版配置自动无痛迁移**：首次启动 `DeskMoor` 时，若 `%LOCALAPPDATA%\DeskMoor\config.json` 尚不存在且同级存在旧版 `%LOCALAPPDATA%\DeskLock\config.json`，自动无损读取并迁移所有设置与已保存屏幕布局（保留旧文件不删除）。
+- **DeskMoor 正式发布**：全新应用图标 `assets/deskmoor.ico` 与安装向导插图，可执行文件 `DeskMoor.exe`、安装包 `DeskMoor-Setup-1.4.0.exe`、独立安装目录 `\DeskMoor`。
 
 ## [1.3.1] - 2026-12-31
 
 ### Added
 - **按分辨率自动命名导出与专用 `Exports` 文件夹**：
   - 导出配置时自动生成规范化的分辨率文件名（如 `3840x2160@150%+1920x1080@100%_扩展_20261231_165510.json`、`1920x1080@100%_单屏_20261231_165510.json`），支持「导出当前选中布局」「导出全部布局备份」及「打开导出文件夹」。
-  - 默认自动使用程序安装目录下的专用 `Exports` 文件夹（如不可写则回退到 `Documents\DeskLock\Exports` 或配置目录），与程序 DLL 完全隔离，并可在「设置 → 配置导出专用文件夹」中自定义路径或一键恢复默认。
+  - 默认自动使用程序安装目录下的专用 `Exports` 文件夹（如不可写则回退到 `Documents\DeskMoor\Exports` 或配置目录），与程序 DLL 完全隔离，并可在「设置 → 配置导出专用文件夹」中自定义路径或一键恢复默认。
 
 ### Improved
 - **全面优化通透浅色 UI 与高 DPI 视觉细节**：
   - 修复高 DPI 下左侧「另存 / 导入 / 导出」按钮文字裁切问题，改为独立等宽工具栏行与对称菜单按钮。
-  - 引入自定义矢量 `DeskLockLightStyle`（`QProxyStyle`），彻底修复勾选框无白色对勾 ✓、下拉框无向下箭头 ⌄ 的问题。
+  - 引入自定义矢量 `DeskMoorLightStyle`（`QProxyStyle`），彻底修复勾选框无白色对勾 ✓、下拉框无向下箭头 ⌄ 的问题。
   - 左侧布局列表升级为三行自定义卡片代理（完整换行标题、彩色类型/数量胶囊、分辨率详情），零省略号截断。
   - 右侧新增胶囊分段切换器与分层主/次/辅助操作按钮，微缩图升级扩展双屏虚线分区、网格参考线、文件夹折耳/文件折角造型及不遮挡桌面图标的任务栏内嵌图例。
 
@@ -80,7 +78,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **设置项扩展**：设置中心新增「切换到未记录的新分辨率时自动保存初始布局」与「稳定使用期间桌面图标变动时自动更新当前布局」开关。
 
 ### Fixed
-- **修复右下角系统通知顶栏中文乱码**：为 `version.rc` 添加 `#pragma code_page(65001)` 与 `/c65001` 编译参数，将 PE `FileDescription` 规范为 `DeskLock 桌面布局守护`。
+- **修复右下角系统通知顶栏中文乱码**：为 `version.rc` 添加 `#pragma code_page(65001)` 与 `/c65001` 编译参数，将 PE `FileDescription` 规范为 `DeskMoor 桌面布局守护`。
 
 ## [1.0.0] - 2026-12-31
 
@@ -90,4 +88,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **切屏防抖与只读恢复**：事件驱动监听 `WM_DISPLAYCHANGE` / `WM_DPICHANGED` / `WM_SETTINGCHANGE`，默认 1.5s 防抖后按指纹只读恢复布局，绝不反向覆盖已保存配置。
 - **防重叠与撤销保护**：恢复时为新增桌面文件提供空闲网格避让算法；每次恢复前自动记录内存快照，支持一键「撤销上次恢复」。
 - **通透浅色液态玻璃 UI**：集成桌面布局实时微缩预览画布（Minimap）、坐标明细表、首次启动 3 步引导、独立设置中心（含未生效修改橙色高亮提醒、快捷键录制与冲突检测）、系统托盘与闲置工作集内存整理。
-- **Windows NSIS 安全安装包**：强制独立 `\DeskLock` 子目录、防套娃、精确写入 `EstimatedSize`、白名单安全卸载保护用户个人文件。
+- **Windows NSIS 安全安装包**：强制独立 `\DeskMoor` 子目录、防套娃、精确写入 `EstimatedSize`、白名单安全卸载保护用户个人文件。

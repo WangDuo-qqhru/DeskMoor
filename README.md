@@ -1,6 +1,5 @@
 # DeskMoor — 多分辨率桌面布局守护
 
-> 原名 `DeskLock`，为避免与既有开源项目重名，自 `v1.4.0` 起正式更名为 **DeskMoor**（已保留自动迁移旧版 `DeskLock` 配置）。  
 > 开源仓库：[https://github.com/WangDuo-qqhru/DeskMoor](https://github.com/WangDuo-qqhru/DeskMoor)  
 > 轻量、零广告、原生 C++20 / Qt 6 实现的 Windows 桌面图标布局守护工具（后台常驻私有内存约 4.4 MB，待机 0% CPU），专为笔记本与外接多分辨率显示器来回切换场景打造。
 
@@ -33,7 +32,7 @@
 
 ## 脱敏配置结构示例
 
-配置文件以原子写入方式持久化在 `%LOCALAPPDATA%\DeskMoor\config.json`（首次启动自动兼容迁移旧版 `%LOCALAPPDATA%\DeskLock\config.json`；以下为虚构示例）：
+配置文件以原子写入方式持久化在 `%LOCALAPPDATA%\DeskMoor\config.json`（以下为虚构示例）：
 
 ```json
 {
@@ -105,7 +104,7 @@
 
 | 版本 | 发布日期 | 核心变更摘要 | 安装包产物 |
 | :--- | :--- | :--- | :--- |
-| `v1.4.0` | 2026-12-31 | **正式更名为 DeskMoor 与旧配置自动无痛迁移**：全链路品牌、可执行程序（`DeskMoor.exe`）、安装包（`DeskMoor-Setup-1.4.0.exe`）、C++ 命名空间与注册表更名为 `DeskMoor`；首次启动自动无损迁移旧版 `DeskLock/config.json`（保留旧文件不删除），重绘图标与向导插图；集成按分辨率命名导出、专用 `Exports` 文件夹与通透浅色 UI 全面优化 | `release/DeskMoor-Setup-1.4.0.exe` |
+| `v1.4.0` | 2026-12-31 | **DeskMoor 正式发布**：全新应用图标与安装向导；按分辨率自动命名导出与专用 `Exports` 文件夹；矢量自绘勾选框与下拉箭头、等宽工具栏与三行卡片列表、扩展双屏微缩图分区等通透浅色 UI 全面优化 | `release/DeskMoor-Setup-1.4.0.exe` |
 
 > 最新版本 `v1.4.0` 安装包 SHA-256：`4470CDB59D0160B2189915AB8B2A1AFA65740FB0FC01DF30FBA8BA2DC355FEC3`（完整校验值见 [release/SHA256SUMS.txt](release/SHA256SUMS.txt)）。
 
